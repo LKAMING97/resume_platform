@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>简历智能分析平台</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://unpkg.com/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    <!-- 自定义样式 -->
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        /* 确保导航栏正确显示的关键样式 */
+        #main-navbar {
+            display: flex !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            background-color: #0066cc;
+            color: white;
+        }
+        .navbar-collapse {
+            display: block !important;
+        }
+        /* 响应式菜单按钮样式 */
+        .navbar-toggler {
+            display: block;
+            background-color: transparent;
+            border: 1px solid white;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <!-- 导航栏 -->
+    <nav id="main-navbar" class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">简历智能分析平台</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="/">上传简历</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/candidates">候选人列表</a>
+                    </li>
+                    {% if current_user.is_authenticated and current_user.is_admin %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="/users">用户管理</a>
+                    </li>
+                    {% endif %}
+                </ul>
+                {% if current_user.is_authenticated %}
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-circle me-1"></i>{{ current_user.name }}
+                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="navbarDropdown">
+                            <li class="dropdown-item"><i class="bi bi-person me-1"></i>角色：{{ '管理员' if current_user.is_admin else '普通用户' }}</li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="/logout"><i class="bi bi-box-arrow-right me-1"></i>退出登录</a></li>
+                        </ul>
+                    </li>
+                </ul>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-5">
+        <!-- 表单区域 - 两栏布局 -->
+        <div class="row">
+            <!-- 左侧：JD和特殊要求 -->
+            <div class="col-lg-6">
+                <form id="upload-form" action="/api/create_task" method="post" enctype="multipart/form-data" class="bg-light p-5 rounded shadow h-100">
+                    <div class="mb-3">
+                        <label for="standard_jd" class="form-label d-flex align-items-center">
+                            <i class="bi bi-file-text me-2 text-primary"></i>
+                            标准JD内容 <span class="text-danger">*</span>
+                        </label>
+                        <textarea id="standard_jd" name="standard_jd" class="form-control" rows="8" placeholder="请输入职位描述，例如：招聘Java高级工程师，要求5年经验，熟悉Spring Cloud微服务架构..." required></textarea>
+                        <div class="form-text">请输入完整的职位要求描述</div>
+                        <div id="jd-error" class="text-danger mt-1" style="display: none;">
+                            <i class="bi bi-exclamation-circle"></i> 请输入职位描述内容
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="special_requirements" class="form-label d-flex align-items-center">
+                            <i class="bi bi-star me-2 text-primary"></i>
+                            特殊要求（选填）
+                        </label>
+                        <textarea id="special_requirements" name="special_requirements" class="form-control" rows="2" placeholder="例如：有大型项目经验优先、熟悉微服务架构、有相关行业背景等"></textarea>
+                    </div>
+                </form>
+            </div>
+            
+            <!-- 右侧：上传简历和文件预览 -->
+            <div class="col-lg-6">
+                <div class="bg-light p-5 rounded shadow h-100 d-flex flex-column">
+                    <div class="mb-3 flex-grow-1">
+                        <label for="files" class="form-label d-flex align-items-center">
+                            <i class="bi bi-file-earmark-pdf me-2 text-primary"></i>
+                            上传简历文件 <span class="text-danger">*</span>
+                        </label>
+                        <!-- 隐藏的文件输入框，用于累积上传 -->
+                        <input type="file" id="files" name="files" class="form-control" multiple accept=".pdf,.docx,.doc" required style="display: none;">
+                        
+                        <!-- 自定义上传按钮，用于触发文件选择 -->
+                        <button type="button" id="upload-btn" class="btn btn-outline-primary w-100 mb-3">
+                            <i class="bi bi-cloud-upload me-2"></i>选择文件上传
+                        </button>
+                        <div class="form-text">支持PDF和DOCX格式，可以多次选择文件累积上传</div>
+                        <div id="file-error" class="text-danger mt-1" style="display: none;">
+                            <i class="bi bi-exclamation-circle"></i> 请至少上传一个简历文件
+                        </div>
+                        
+                        <!-- 文件预览区域 -->
+                        <div id="file-preview" class="mt-3 d-none">
+                            <h6 class="text-muted mb-2"><i class="bi bi-file-earmark me-1"></i> 已选择的文件：</h6>
+                            <!-- 修改为单列布局，确保文件名完整显示 -->
+                            <div id="file-list" class="overflow-auto" style="max-height: 300px;"></div>
+                            <div class="mt-2 text-sm text-muted">
+                                <span id="file-count">0</span> 个文件已选择
+                                <button type="button" id="clear-files" class="text-danger ms-2 btn-link p-0">清空</button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="text-center mt-auto pt-4">
+                        <button type="submit" form="upload-form" class="btn btn-primary btn-lg">开始分析</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 成功提示框 -->
+    <div id="success-alert" class="fixed-bottom alert alert-success alert-dismissible fade show m-3" role="alert" style="display: none; max-width: 500px; margin-left: auto; margin-right: auto;">
+        <div class="d-flex align-items-start">
+            <i class="bi bi-check-circle-fill mt-1 me-2"></i>
+            <div>
+                <strong>任务创建成功！</strong>
+                <span id="task-id-display"></span>
+                <p class="mb-0 mt-1">系统正在分析您的简历，即将跳转到结果页面...</p>
+            </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    
+    <!-- 错误提示框 -->
+    <div id="error-alert" class="fixed-bottom alert alert-danger alert-dismissible fade show m-3" role="alert" style="display: none; max-width: 500px; margin-left: auto; margin-right: auto;">
+        <div class="d-flex align-items-start">
+            <i class="bi bi-exclamation-triangle-fill mt-1 me-2"></i>
+            <div>
+                <strong>任务创建失败！</strong>
+                <p id="error-message" class="mb-0 mt-1"></p>
+            </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+
+    <!-- 补充信息弹窗 -->
+    <div class="modal fade" id="supplementaryInfoModal" tabindex="-1" aria-labelledby="supplementaryInfoModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="supplementaryInfoModalLabel">添加补充信息</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="supplementary-info" class="form-label">补充信息内容</label>
+                        <textarea class="form-control" id="supplementary-info" rows="6" placeholder="请输入电话沟通中获取的补充信息，如薪资要求、可到岗时间、离职原因等不在简历上的内容..."></textarea>
+                        <div class="form-text">补充信息将作为简历分析的重要参考，但不影响原始简历文件内容</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" id="save-supplementary-info">保存信息</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <div class="container">
+            <p class="text-center">&copy; 2024 简历智能分析平台 - HR部门专用</p>
+        </div>
+    </footer>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        // 使用对象存储每个文件的补充信息，以文件名作为键
+        let supplementaryInfoMap = {};
+        // 当前正在编辑的文件名
+        let currentEditingFile = null;
+        
+        // 保存补充信息
+        document.addEventListener('DOMContentLoaded', function() {
+            // 补充信息弹窗显示前的处理
+            document.getElementById('supplementaryInfoModal').addEventListener('show.bs.modal', function(event) {
+                // 获取触发弹窗的按钮
+                const button = event.relatedTarget;
+                // 获取当前编辑的文件名
+                currentEditingFile = button.closest('.file-item').getAttribute('data-filename');
+                // 显示该文件已有的补充信息
+                const existingInfo = supplementaryInfoMap[currentEditingFile] || '';
+                document.getElementById('supplementary-info').value = existingInfo;
+            });
+            
+            // 保存补充信息
+            document.getElementById('save-supplementary-info').addEventListener('click', function() {
+                if (currentEditingFile) {
+                    const infoValue = document.getElementById('supplementary-info').value.trim();
+                    supplementaryInfoMap[currentEditingFile] = infoValue;
+                    
+                    // 显示补充信息已保存的提示
+                    const alertClass = infoValue ? 'alert-success' : 'alert-info';
+                    const message = infoValue ? `文件"${currentEditingFile}"的补充信息已保存` : `已清除文件"${currentEditingFile}"的补充信息`;
+                    
+                    const notification = document.createElement('div');
+                    notification.className = `fixed-bottom alert ${alertClass} alert-dismissible fade show m-3 z-50`;
+                    notification.style.maxWidth = '500px';
+                    notification.style.marginLeft = 'auto';
+                    notification.style.marginRight = 'auto';
+                    notification.innerHTML = `
+                        <div class="d-flex align-items-center">
+                            <i class="bi bi-info-circle me-2"></i>
+                            <div>${message}</div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    `;
+                    
+                    document.body.appendChild(notification);
+                    
+                    // 3秒后自动关闭
+                    setTimeout(() => {
+                        notification.remove();
+                    }, 3000);
+                }
+                
+                // 关闭弹窗
+                const modal = bootstrap.Modal.getInstance(document.getElementById('supplementaryInfoModal'));
+                modal.hide();
+            });
+        });
+        document.addEventListener('DOMContentLoaded', function() {
+            // 阻止对/@vite/client的请求，避免不必要的错误
+            (function() {
+                const originalFetch = window.fetch;
+                window.fetch = function(url, options) {
+                    if (typeof url === 'string' && url.includes('/@vite/client')) {
+                        return Promise.resolve(new Response('{}', { status: 200 }));
+                    }
+                    return originalFetch.apply(this, arguments);
+                };
+            })();
+            
+            // 文件上传预览功能
+            const fileInput = document.getElementById('files');
+            const uploadBtn = document.getElementById('upload-btn');
+            const filePreview = document.getElementById('file-preview');
+            const fileList = document.getElementById('file-list');
+            const fileError = document.getElementById('file-error');
+            const jdError = document.getElementById('jd-error');
+            const fileCount = document.getElementById('file-count');
+            const clearFilesBtn = document.getElementById('clear-files');
+            
+            // 存储已选择的所有文件
+            let selectedFiles = [];
+            // 存储文件名以避免重复
+            let fileNames = new Set();
+            
+            // 点击上传按钮触发文件选择
+            uploadBtn.addEventListener('click', function() {
+                fileInput.value = ''; // 重置input以允许选择相同的文件
+                fileInput.click();
+            });
+            
+            // 文件选择变化时累积添加文件
+            fileInput.addEventListener('change', function() {
+                if (this.files.length > 0) {
+                    let newFilesAdded = false;
+                    const validExtensions = ['pdf', 'docx', 'doc'];
+                    
+                    // 遍历新选择的文件
+                    Array.from(this.files).forEach((file) => {
+                        // 检查文件是否已添加
+                        if (!fileNames.has(file.name)) {
+                            // 检查文件类型
+                            const fileExtension = file.name.split('.').pop().toLowerCase();
+                            const isValidType = validExtensions.includes(fileExtension);
+                            
+                            // 仅添加有效文件
+                            if (isValidType) {
+                                selectedFiles.push(file);
+                                fileNames.add(file.name);
+                                newFilesAdded = true;
+                                
+                                // 添加文件到预览列表
+                                const fileItem = document.createElement('div');
+                                fileItem.className = 'file-item p-2 border rounded mb-2 d-flex align-items-center justify-content-between';
+                                fileItem.setAttribute('data-filename', file.name);
+                                fileItem.innerHTML = `
+                                    <div class="d-flex align-items-center flex-grow-1">
+                                        <i class="bi bi-file-earmark-${fileExtension === 'pdf' ? 'pdf' : 'word'} me-2 text-primary"></i>
+                                        <span class="ms-2" style="word-break: break-all;">${file.name}</span>
+                                    </div>
+                                    <div class="d-flex align-items-center ml-3">
+                                        <span class="badge bg-secondary mr-2">${(file.size / 1024).toFixed(1)} KB</span>
+                                        <button type="button" class="btn btn-sm btn-outline-primary me-2" data-bs-toggle="modal" data-bs-target="#supplementaryInfoModal">
+                                            <i class="bi bi-plus-circle"></i> 添加补充信息
+                                        </button>
+                                        <button type="button" class="delete-file-btn text-danger" data-filename="${file.name}">
+                                            <i class="bi bi-x-circle"></i>
+                                        </button>
+                                    </div>
+                                `;
+                                fileList.appendChild(fileItem);
+                            } else {
+                                // 显示不支持的文件类型提示
+                                alert(`文件 "${file.name}" 格式不支持，请上传PDF或DOCX格式文件。`);
+                            }
+                        }
+                    });
+                    
+                    if (newFilesAdded || selectedFiles.length > 0) {
+                        filePreview.classList.remove('d-none');
+                        fileError.style.display = 'none';
+                        fileCount.textContent = selectedFiles.length;
+                    }
+                }
+            });
+            
+            // 删除单个文件
+            fileList.addEventListener('click', function(e) {
+                if (e.target.closest('.delete-file-btn')) {
+                    const deleteBtn = e.target.closest('.delete-file-btn');
+                    const fileName = deleteBtn.getAttribute('data-filename');
+                    
+                    // 从数组和集合中移除
+                    selectedFiles = selectedFiles.filter(file => file.name !== fileName);
+                    fileNames.delete(fileName);
+                    
+                    // 从DOM中移除
+                    const fileItem = deleteBtn.closest('.file-item');
+                    fileItem.remove();
+                    
+                    // 更新计数
+                    fileCount.textContent = selectedFiles.length;
+                    
+                    // 如果没有文件了，隐藏预览区域
+                    if (selectedFiles.length === 0) {
+                        filePreview.classList.add('d-none');
+                    }
+                }
+            });
+            
+            // 清空所有文件
+            clearFilesBtn.addEventListener('click', function() {
+                selectedFiles = [];
+                fileNames.clear();
+                fileList.innerHTML = '';
+                filePreview.classList.add('d-none');
+                fileCount.textContent = '0';
+            });
+            
+
+            
+            // 处理表单提交
+            const uploadForm = document.getElementById('upload-form');
+            if (uploadForm) {
+                uploadForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    
+                    // 表单验证 - 修改为使用selectedFiles
+                    const standardJd = document.getElementById('standard_jd');
+                    let isValid = true;
+                    
+                    // 验证JD内容
+                    if (!standardJd.value.trim()) {
+                        jdError.style.display = 'block';
+                        isValid = false;
+                    } else {
+                        jdError.style.display = 'none';
+                    }
+                    
+                    // 验证文件
+                    if (selectedFiles.length === 0) {
+                        fileError.style.display = 'block';
+                        isValid = false;
+                    } else {
+                        fileError.style.display = 'none';
+                    }
+                    
+                    if (!isValid) {
+                        return;
+                    }
+                    
+                    // 显示加载状态
+                    const submitButton = document.querySelector('button[type="submit"]');
+                    const originalText = submitButton.innerHTML;
+                    submitButton.disabled = true;
+                    submitButton.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> 提交中...';
+                    
+                    // 构建表单数据，包含累积选择的文件
+                    const formData = new FormData();
+                    formData.append('standard_jd', standardJd.value);
+                    
+                    const specialRequirements = document.getElementById('special_requirements');
+                    if (specialRequirements) {
+                        formData.append('special_requirements', specialRequirements.value);
+                    }
+                    
+                    // 添加所有累积选择的文件和对应的补充信息
+                    selectedFiles.forEach(function(file) {
+                        formData.append('files', file);
+                        // 为每个文件添加对应的补充信息
+                        const fileSupplementaryInfo = supplementaryInfoMap[file.name] || '';
+                        formData.append('supplementary_info_' + file.name, fileSupplementaryInfo);
+                    });
+                    
+
+                    
+                    // 发送请求
+                    fetch('/api/create_task', {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(function(response) {
+                        // 检查响应是否为空
+                        if (!response.ok) {
+                            return response.json().then(function(errorData) {
+                                throw new Error(errorData.error || '服务器错误: ' + response.status + ' ' + response.statusText);
+                            }).catch(function() {
+                                throw new Error('服务器返回非JSON响应: ' + response.status + ' ' + response.statusText);
+                            });
+                        }
+                        
+                        return response.json().catch(function() {
+                            throw new Error('无法解析服务器响应为JSON');
+                        });
+                    })
+                    .then(function(data) {
+                        if (data && data.task_id) {
+                            const taskId = data.task_id;
+                            
+                            // 显示成功消息
+                            const successAlert = document.getElementById('success-alert');
+                            const taskIdDisplay = document.getElementById('task-id-display');
+                            
+                            taskIdDisplay.textContent = '任务ID：' + taskId;
+                            successAlert.style.display = 'block';
+                            
+                            // 3秒后跳转到结果页面
+                            setTimeout(function() {
+                                window.location.href = '/result/' + taskId;
+                            }, 3000);
+                        } else {
+                            const errorMsg = '任务创建成功但未返回有效的任务ID';
+                            
+                            // 显示错误消息
+                            const errorAlert = document.getElementById('error-alert');
+                            const errorMessage = document.getElementById('error-message');
+                            
+                            errorMessage.textContent = errorMsg;
+                            errorAlert.style.display = 'block';
+                            
+                            // 错误消息5秒后自动消失
+                            setTimeout(function() {
+                                errorAlert.style.display = 'none';
+                            }, 5000);
+                        }
+                    })
+                    .catch(function(error) {
+                        const errorMsg = error.message || '创建任务失败，请重试';
+                        
+                        // 显示错误消息
+                        const errorAlert = document.getElementById('error-alert');
+                        const errorMessage = document.getElementById('error-message');
+                        
+                        errorMessage.textContent = errorMsg;
+                        errorAlert.style.display = 'block';
+                        
+                        // 错误消息5秒后自动消失
+                        setTimeout(function() {
+                            errorAlert.style.display = 'none';
+                        }, 5000);
+                    })
+                    .finally(function() {
+                        // 恢复按钮状态
+                        setTimeout(function() {
+                            submitButton.disabled = false;
+                            submitButton.innerHTML = originalText;
+                        }, 500);
+                    });
+                });
+            }
+            
+            // 添加输入框焦点事件，移除错误提示
+            const standardJd = document.getElementById('standard_jd');
+            if (standardJd) {
+                standardJd.addEventListener('focus', function() {
+                    jdError.style.display = 'none';
+                });
+            }
+            
+            // 当用户点击上传按钮时也清除错误提示
+            uploadBtn.addEventListener('click', function() {
+                fileError.style.display = 'none';
+            });
+        });
+    </script>
+</body>
+</html>
+

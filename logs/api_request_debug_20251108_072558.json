@@ -1,0 +1,17 @@
+{
+  "timestamp": "2025-11-08 07:25:58",
+  "request_url": "http://192.168.177.44:4900/v1/workflows/run",
+  "headers": {},
+  "workflow_data": {
+    "inputs_keys": [
+      "standard",
+      "resume",
+      "supplementary_info"
+    ],
+    "has_supplementary_info": true,
+    "supplementary_info_content": "岗位类型：\r\n助理JAVA开发工程师\r\n \r\n岗位职责：\r\n1、负责视频联网、智能算法等系统的后台研发工作（包括编程、测试、缺陷定位和系统优化等）\r\n2、按时完成简单的测试和文档编写工作；\r\n3、负责项目现场关于java问题的支撑和调试；\r\n \r\n任职要求：\r\n1、全日制本科以上学历，CET4或以上，计算机、软件工程等相关专业。\r\n2、Java基础知识扎实，熟悉常见开源框架如SpringBoot、...",
+    "supplementary_info_length": 371,
+    "standard_key_present": true,
+    "resume_key_present": true
+  }
+}

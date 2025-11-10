@@ -1,0 +1,17 @@
+{
+  "timestamp": "2025-11-08 07:38:14",
+  "request_url": "http://192.168.177.44:4900/v1/workflows/run",
+  "headers": {},
+  "workflow_data": {
+    "inputs_keys": [
+      "standard",
+      "supplementary_info",
+      "resume"
+    ],
+    "has_supplementary_info": true,
+    "supplementary_info_content": "过了CET4，有四级证书",
+    "supplementary_info_length": 12,
+    "standard_key_present": true,
+    "resume_key_present": true
+  }
+}

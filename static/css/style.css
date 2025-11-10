@@ -1,0 +1,297 @@
+/* 基础样式覆盖 */
+body {
+    background-color: #f8f9fa;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* 卡片阴影效果优化 */
+.card {
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    transition: transform 0.2s, box-shadow 0.2s;
+    border-radius: 8px;
+    border: none;
+}
+
+.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 15px rgba(0, 0, 0, 0.15);
+}
+
+/* 导航栏样式优化 */
+.navbar {
+    background-color: #0066cc !important;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.navbar-brand {
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.nav-link {
+    font-size: 0.95rem;
+    transition: color 0.2s, background-color 0.2s;
+    border-radius: 4px;
+    margin: 0 4px;
+}
+
+.nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.nav-link.active {
+    background-color: rgba(255, 255, 255, 0.2);
+    font-weight: 500;
+}
+
+/* 非dark模式的表头样式 */
+.table th:not(.table-dark th) {
+    background-color: #e9ecef;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* badge字体大小调整 */
+.badge {
+    font-size: 0.85rem;
+    padding: 0.4em 0.6em;
+    border-radius: 0.5em;
+}
+
+/* 表单标签字体加粗 */
+.form-label {
+    font-weight: 500;
+    margin-bottom: 0.5rem;
+}
+
+/* 表单输入框样式 */
+.form-control {
+    border-radius: 6px;
+    border: 1px solid #ced4da;
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.form-control:focus {
+    border-color: #0066cc;
+    box-shadow: 0 0 0 0.2rem rgba(0, 102, 204, 0.25);
+}
+
+/* 按钮样式优化 */
+.btn {
+    border-radius: 6px;
+    font-weight: 500;
+    transition: all 0.2s;
+    padding: 0.5rem 1rem;
+}
+
+/* 上传按钮特殊样式 */
+#upload-btn {
+    border: 2px dashed #0066cc;
+    transition: all 0.3s ease;
+}
+
+#upload-btn:hover {
+    background-color: #f0f7ff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0, 102, 204, 0.1);
+}
+
+/* 文件列表样式 */
+#file-list {
+    border-radius: 6px;
+    border: 1px solid #e9ecef;
+}
+
+/* 文件项样式 */
+.file-item {
+    background-color: #f8f9fa;
+    transition: all 0.2s ease;
+    border: 1px solid #e9ecef;
+}
+
+.file-item:hover {
+    background-color: #e9ecef;
+    transform: translateX(2px);
+}
+
+/* 文件删除按钮样式 */
+.delete-file-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    opacity: 0.7;
+    transition: opacity 0.2s;
+}
+
+.delete-file-btn:hover {
+    opacity: 1;
+    background-color: rgba(220, 53, 69, 0.1);
+}
+
+/* 清空按钮样式 */
+#clear-files {
+    font-size: 0.85rem;
+    opacity: 0.8;
+    transition: opacity 0.2s;
+}
+
+#clear-files:hover {
+    opacity: 1;
+    text-decoration: underline;
+}
+
+.btn-primary {
+    background-color: #0066cc;
+    border-color: #0052a3;
+}
+
+.btn-primary:hover {
+    background-color: #0052a3;
+    border-color: #004080;
+    transform: translateY(-1px);
+}
+
+.btn-outline-primary {
+    border-color: #0066cc;
+    color: #0066cc;
+}
+
+.btn-outline-primary:hover {
+    background-color: #0066cc;
+    border-color: #0052a3;
+}
+
+.btn-lg {
+    padding: 0.75rem 1.5rem;
+    font-size: 1.125rem;
+}
+
+/* 表格样式优化 */
+.table {
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.table tr:hover {
+    background-color: rgba(0, 102, 204, 0.05);
+}
+
+/* 表单容器样式 */
+.bg-light.p-5.rounded.shadow {
+    border-radius: 12px;
+    background-color: #ffffff;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* 文本颜色覆盖 */
+.text-danger {
+    color: #dc3545 !important;
+}
+
+.text-success {
+    color: #28a745 !important;
+}
+
+.text-warning {
+    color: #ffc107 !important;
+}
+
+.text-primary {
+    color: #0066cc !important;
+}
+
+/* 响应式设计优化 */
+@media (max-width: 991px) {
+    /* 在小屏幕上堆叠两栏布局 */
+    .col-lg-6 {
+        margin-bottom: 2rem;
+    }
+}
+
+@media (max-width: 768px) {
+    .container,
+    .container-fluid {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+    
+    .navbar-brand {
+        font-size: 1.1rem;
+    }
+    
+    .btn-lg {
+        padding: 0.6rem 1.2rem;
+        font-size: 1rem;
+    }
+}
+
+/* 确保左右两栏等高 */
+.h-100 {
+    height: 100% !important;
+    min-height: calc(100vh - 120px); /* 减去导航栏和顶部边距 */
+}
+
+/* 加载动画 */
+.spinner-border {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+/* 滚动条样式优化 */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
+/* 文本截断样式 */
+.text-truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 卡片标题样式 */
+.card-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #333;
+}
+
+/* 卡片头部样式 */
+.card-header {
+    background-color: #f8f9fa;
+    border-bottom: 1px solid #e9ecef;
+    font-weight: 600;
+    color: #333;
+}
+
+/* 阴影效果 */
+.shadow-sm {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.shadow {
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.shadow-lg {
+    box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+}
+
