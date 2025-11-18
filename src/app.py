@@ -488,7 +488,7 @@ def create_task():
                     # 保存到集合中，用于检查同一批上传中的重复
                     uploaded_filenames.add(final_filename)
                     
-                    # 构建文件路径并保存
+                    # 构建文件路径并保存 - 直接使用final_filename，不再添加task_id前缀
                     filepath = os.path.join(app.config['UPLOAD_FOLDER'], final_filename)
                     file.save(filepath)
                     saved_files.append(filepath)
@@ -500,7 +500,8 @@ def create_task():
                         'original_name': file.filename,
                         'supplementary_info': file_supp_info
                     })
-                    db.create_report(task_id, file.filename)
+                    # 直接使用原始文件名创建报告记录
+                    db.create_report(task_id, final_filename)
                     logger.info(f"✅ 保存文件成功: {final_filename}（原始文件名: {file.filename}）")
                 except Exception as e:
                     logger.error(f"❌ 保存文件 {file.filename} 失败: {e}")
