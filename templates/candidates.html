@@ -267,18 +267,33 @@
                                     <button class="btn btn-sm btn-info view-report-btn" data-id="{{ candidate.id }}" data-name="{{ candidate.candidate_name }}" title="在线查看">
                                         <i class="bi bi-eye"></i>
                                     </button>
-                                    <button class="btn btn-sm btn-warning review-btn" data-id="{{ candidate.id }}" data-name="{{ candidate.candidate_name }}" title="评审候选人">
-                                        <i class="bi bi-pencil-square"></i>
-                                    </button>
-                                    <a href="/api/download-report/{{ candidate.id }}" class="btn btn-sm btn-primary" title="下载报告">
-                                        <i class="bi bi-download"></i>
-                                    </a>
-                                    <button class="btn btn-sm btn-warning reanalyze-btn" data-id="{{ candidate.id }}" data-name="{{ candidate.candidate_name }}" title="重新分析">
-                                        <i class="bi bi-arrow-clockwise"></i>
-                                    </button>
-                                    <button class="btn btn-sm btn-danger delete-btn" data-id="{{ candidate.id }}" data-name="{{ candidate.candidate_name }}" title="删除候选人">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
+                                    <div class="dropdown">
+                                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="dropdownMenuButton-{{ candidate.id }}" data-bs-toggle="dropdown" aria-expanded="false">
+                                            <i class="bi bi-three-dots-vertical"></i>
+                                        </button>
+                                        <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton-{{ candidate.id }}">
+                                            <li>
+                                                <a href="/api/download-original-resume/{{ candidate.id }}" class="dropdown-item" title="下载原始简历">
+                                                    <i class="bi bi-file-earmark"></i> 下载原始简历
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a href="/api/download-report/{{ candidate.id }}" class="dropdown-item" title="下载报告">
+                                                    <i class="bi bi-download"></i> 下载报告
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <button class="dropdown-item text-warning reanalyze-btn" data-id="{{ candidate.id }}" data-name="{{ candidate.candidate_name }}" title="重新分析">
+                                                    <i class="bi bi-arrow-clockwise"></i> 重新分析
+                                                </button>
+                                            </li>
+                                            <li>
+                                                <button class="dropdown-item text-danger delete-btn" data-id="{{ candidate.id }}" data-name="{{ candidate.candidate_name }}" title="删除候选人">
+                                                    <i class="bi bi-trash"></i> 删除候选人
+                                                </button>
+                                            </li>
+                                        </ul>
+                                    </div>
                                 </div>
                             </td>
                         </tr>
@@ -398,47 +413,61 @@
             }
         }
         
-        // 删除候选人
+        // 删除候选人 - 显示确认模态框
         function deleteCandidate(candidateId, candidateName) {
-            if (confirm(`确定要删除候选人「${candidateName}」的信息吗？此操作不可恢复。`)) {
-                // 显示加载状态
-                const refreshBtn = document.getElementById('refresh-btn');
-                const originalText = refreshBtn.innerHTML;
-                refreshBtn.innerHTML = '<i class="bi bi-spinner bi-spin"></i> 处理中...';
-                refreshBtn.disabled = true;
-                
-                // 发送删除请求
-                fetch(`/delete-candidate/${candidateId}`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    }
-                })
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('删除失败');
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    if (data.success) {
-                        showToast('删除成功');
-                        // 触发刷新列表
-                        refreshCandidateList();
-                    } else {
-                        showToast('删除失败: ' + (data.message || '未知错误'), 'error');
-                    }
-                })
-                .catch(error => {
-                    console.error('删除请求错误:', error);
-                    showToast('删除时发生错误，请稍后再试', 'error');
-                })
-                .finally(() => {
-                    // 恢复按钮状态
-                    refreshBtn.innerHTML = originalText;
-                    refreshBtn.disabled = false;
-                });
-            }
+            // 设置模态框中候选人名称
+            document.getElementById('deleteCandidateName').textContent = candidateName;
+            
+            // 保存当前要删除的候选人ID到确认按钮的data属性中
+            document.getElementById('confirmDeleteBtn').setAttribute('data-id', candidateId);
+            
+            // 显示删除确认模态框
+            new bootstrap.Modal(document.getElementById('deleteConfirmModal')).show();
+        }
+        
+        // 执行实际删除操作
+        function performDelete(candidateId) {
+            // 显示加载状态
+            const confirmBtn = document.getElementById('confirmDeleteBtn');
+            const spinner = confirmBtn.querySelector('.spinner-border');
+            confirmBtn.disabled = true;
+            spinner.classList.remove('d-none');
+            
+            // 发送删除请求
+            fetch(`/delete-candidate/${candidateId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCsrfToken()
+                }
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('删除失败');
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    showToast('删除成功');
+                    // 关闭模态框
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('deleteConfirmModal'));
+                    if (modal) modal.hide();
+                    // 触发刷新列表
+                    refreshCandidateList();
+                } else {
+                    showToast('删除失败: ' + (data.message || '未知错误'), 'error');
+                }
+            })
+            .catch(error => {
+                console.error('删除请求错误:', error);
+                showToast('删除时发生错误，请稍后再试', 'error');
+            })
+            .finally(() => {
+                // 恢复按钮状态
+                confirmBtn.disabled = false;
+                spinner.classList.add('d-none');
+            });
         }
         
         // 查看候选人报告
@@ -507,104 +536,7 @@ ${data.created_at || '未知时间'}`;
                 });
         }
         
-        // 打开评审模态框
-        function openReviewModal(candidateId, candidateName) {
-            // 设置模态框标题和候选人ID
-            document.getElementById('reviewModalLabel').textContent = `候选人评审：${candidateName}`;
-            document.getElementById('review-candidate-id').value = candidateId;
-            
-            // 显示加载状态
-            const reviewFormContainer = document.getElementById('review-form-container');
-            reviewFormContainer.innerHTML = '<div class="text-center py-4"><div class="spinner-border" role="status"><span class="sr-only">加载中...</span></div><p class="mt-2">加载评审表单中...</p></div>';
-            
-            // 获取当前用户角色和候选人信息
-            fetch(`/api/candidate-info/${candidateId}`)
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('获取候选人信息失败');
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    // 根据用户角色渲染不同的评审表单
-                    let formHtml = '';
-                    if (data.is_admin) {
-                        // 管理员可以评审HR和上级内容
-                        formHtml = `
-                            <div class="mb-3">
-                                <label for="hr-review" class="form-label">HR评审</label>
-                                <select class="form-select" id="hr-review">
-                                    <option value="">请选择</option>
-                                    <option value="通过" ${data.candidate.hr_review === '通过' ? 'selected' : ''}>通过</option>
-                                    <option value="不通过" ${data.candidate.hr_review === '不通过' ? 'selected' : ''}>淘汰</option>
-                                    <option value="待定" ${data.candidate.hr_review === '待定' ? 'selected' : ''}>待定</option>
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label for="hr-comments" class="form-label">HR评价</label>
-                                <textarea class="form-control" id="hr-comments" rows="3" placeholder="请输入评价内容...">${data.candidate.hr_comment || ''}</textarea>
-                            </div>
-                            <div class="mb-3">
-                                <label for="manager-review" class="form-label">上级评审</label>
-                                <select class="form-select" id="manager-review">
-                                    <option value="">请选择</option>
-                                    <option value="通过" ${data.candidate.manager_review === '通过' ? 'selected' : ''}>通过</option>
-                                    <option value="不通过" ${data.candidate.manager_review === '不通过' ? 'selected' : ''}>淘汰</option>
-                                    <option value="待定" ${data.candidate.manager_review === '待定' ? 'selected' : ''}>待定</option>
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label for="manager-comments" class="form-label">上级评价</label>
-                                <textarea class="form-control" id="manager-comments" rows="3" placeholder="请输入评价内容...">${data.candidate.manager_comment || ''}</textarea>
-                            </div>
-                        `;
-                    } else if (data.is_hr) {
-                        // HR只能进行HR评审
-                        formHtml = `
-                            <div class="mb-3">
-                                <label for="hr-review" class="form-label">HR评审</label>
-                                <select class="form-select" id="hr-review">
-                                    <option value="">请选择</option>
-                                    <option value="通过" ${data.candidate.hr_review === '通过' ? 'selected' : ''}>通过</option>
-                                    <option value="不通过" ${data.candidate.hr_review === '不通过' ? 'selected' : ''}>淘汰</option>
-                                    <option value="待定" ${data.candidate.hr_review === '待定' ? 'selected' : ''}>待定</option>
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label for="hr-comments" class="form-label">评审意见</label>
-                                <textarea class="form-control" id="hr-comments" rows="3" placeholder="请输入评审意见...">${data.candidate.hr_comment || ''}</textarea>
-                            </div>
-                        `;
-                    } else {
-                        // 普通用户（上级）只能进行上级评审
-                        formHtml = `
-                            <div class="mb-3">
-                                <label for="manager-review" class="form-label">上级评审</label>
-                                <select class="form-select" id="manager-review">
-                                    <option value="">请选择</option>
-                                    <option value="通过" ${data.candidate.manager_review === '通过' ? 'selected' : ''}>通过</option>
-                                    <option value="不通过" ${data.candidate.manager_review === '不通过' ? 'selected' : ''}>淘汰</option>
-                                    <option value="待定" ${data.candidate.manager_review === '待定' ? 'selected' : ''}>待定</option>
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label for="manager-comments" class="form-label">评审意见</label>
-                                <textarea class="form-control" id="manager-comments" rows="3" placeholder="请输入评审意见...">${data.candidate.manager_comment || ''}</textarea>
-                            </div>
-                        `;
-                    }
-                    
-                    reviewFormContainer.innerHTML = formHtml;
-                    
-                    // 打开模态框
-                    const reviewModal = new bootstrap.Modal(document.getElementById('reviewModal'));
-                    reviewModal.show();
-                })
-                .catch(error => {
-                    console.error('加载评审表单错误:', error);
-                    reviewFormContainer.innerHTML = `<div class="alert alert-danger">加载评审表单时发生错误：${error.message}</div>`;
-                });
-        }
+        // 已移除评审功能相关代码
         
         // 提交评审
         function submitReview() {
@@ -808,15 +740,33 @@ ${data.created_at || '未知时间'}`;
                                             <button class="btn btn-sm btn-info view-report-btn" data-id="${candidate.id}" data-name="${candidate.candidate_name}" title="在线查看">
                                                 <i class="bi bi-eye"></i>
                                             </button>
-                                            <button class="btn btn-sm btn-warning review-btn" data-id="${candidate.id}" data-name="${candidate.candidate_name}" title="评审候选人">
-                                                <i class="bi bi-pencil-square"></i>
-                                            </button>
-                                            <a href="/api/download-report/${candidate.id}" class="btn btn-sm btn-primary" title="下载报告">
-                                                <i class="bi bi-download"></i>
-                                            </a>
-                                            <button class="btn btn-sm btn-danger delete-btn" data-id="${candidate.id}" data-name="${candidate.candidate_name}" title="删除候选人">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
+                                            <div class="dropdown">
+                                                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="dropdownMenuButton-${candidate.id}" data-bs-toggle="dropdown" aria-expanded="false">
+                                                    <i class="bi bi-three-dots-vertical"></i>
+                                                </button>
+                                                <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton-${candidate.id}">
+                                                    <li>
+                                                        <a href="/api/download-original-resume/${candidate.id}" class="dropdown-item" title="下载原始简历">
+                                                            <i class="bi bi-file-earmark"></i> 下载原始简历
+                                                        </a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="/api/download-report/${candidate.id}" class="dropdown-item" title="下载报告">
+                                                            <i class="bi bi-download"></i> 下载报告
+                                                        </a>
+                                                    </li>
+                                                    <li>
+                                                        <button class="dropdown-item text-warning reanalyze-btn" data-id="${candidate.id}" data-name="${candidate.candidate_name}" title="重新分析">
+                                                            <i class="bi bi-arrow-clockwise"></i> 重新分析
+                                                        </button>
+                                                    </li>
+                                                    <li>
+                                                        <button class="dropdown-item text-danger delete-btn" data-id="${candidate.id}" data-name="${candidate.candidate_name}" title="删除候选人">
+                                                            <i class="bi bi-trash"></i> 删除候选人
+                                                        </button>
+                                                    </li>
+                                                </ul>
+                                            </div>
                                         </div>
                                     </td>
                                 `;
@@ -851,23 +801,22 @@ ${data.created_at || '未知时间'}`;
                 });
             });
             
-            // 查看报告按钮事件
+            // 确认删除按钮事件
+            document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
+                const candidateId = this.getAttribute('data-id');
+                performDelete(candidateId);
+            });
+            
+            // 查看报告按钮事件 - 修改为在新标签页中打开
             document.querySelectorAll('.view-report-btn').forEach(button => {
                 button.addEventListener('click', function() {
                     const candidateId = this.getAttribute('data-id');
-                    const candidateName = this.getAttribute('data-name');
-                    viewCandidateReport(candidateId, candidateName);
+                    // 在新标签页中打开查看页面，传递候选人ID参数
+                    window.open(`/candidate-viewer?id=${candidateId}`, '_blank');
                 });
             });
             
-            // 评审按钮事件
-            document.querySelectorAll('.review-btn').forEach(button => {
-                button.addEventListener('click', function() {
-                    const candidateId = this.getAttribute('data-id');
-                    const candidateName = this.getAttribute('data-name');
-                    openReviewModal(candidateId, candidateName);
-                });
-            });
+            // 已移除评审按钮功能
             
             // 添加重新分析事件绑定
             bindReanalyzeEvents();
@@ -975,8 +924,7 @@ ${data.created_at || '未知时间'}`;
                 refreshCandidateList();
             });
             
-            // 绑定提交评审按钮事件
-            document.getElementById('submit-review-btn').addEventListener('click', submitReview);
+            // 已移除评审功能相关代码
             
             // 绑定初始页面的事件监听器
             bindEventListeners();
@@ -1101,6 +1049,28 @@ ${data.created_at || '未知时间'}`;
                     <button type="button" class="btn btn-primary" id="confirm-reanalyze" data-id="">
                         <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
                         确认重新分析
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 删除确认模态框 -->
+    <div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-labelledby="deleteConfirmModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="deleteConfirmModalLabel">确认删除</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p>确定要删除候选人「<span id="deleteCandidateName"></span>」的信息吗？此操作不可恢复。</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-danger" id="confirmDeleteBtn">
+                        <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                        确认删除
                     </button>
                 </div>
             </div>

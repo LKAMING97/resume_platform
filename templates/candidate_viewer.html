@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>候选人详情查看</title>
+    <!-- 本地Bootstrap CSS -->
+    <link rel="stylesheet" href="/static/css/bootstrap.min.css">
+    <!-- 本地Bootstrap Icons -->
+    <link rel="stylesheet" href="/static/css/bootstrap-icons.css">
+    <!-- Markdown渲染库 -->
+    <script src="/static/js/marked.min.js"></script>
+    <script>
+        // 适配不同版本的marked库
+        console.log('Initializing marked library...');
+        console.log('typeof marked:', typeof marked);
+        
+        // 尝试不同的marked使用方式，兼容各种版本
+        try {
+            // 简单直接的方式：如果marked已经是一个函数，直接使用
+            if (typeof marked === 'function') {
+                console.log('Using marked as direct function');
+                window.marked = marked;
+            }
+            // 如果marked是一个对象
+            else if (typeof marked === 'object' && marked) {
+                // 配置marked选项
+                if (typeof marked.setOptions === 'function') {
+                    marked.setOptions({
+                        breaks: true,
+                        gfm: true,
+                        headerIds: false
+                    });
+                }
+                
+                // 只使用marked作为函数，移除marked.parse调用
+                  if (typeof marked === 'function') {
+                      console.log('Using marked as function');
+                      window.marked = marked;
+                  } else if (typeof marked === 'object') {
+                      console.log('Using marked object');
+                      window.marked = marked;
+                } else {
+                    // 回退方案：创建一个简单的markdown渲染器
+                    console.warn('No compatible marked method found, using fallback');
+                    window.marked = createFallbackMarkdownRenderer();
+                }
+            } else {
+                console.warn('Marked library not properly loaded, using fallback');
+                window.marked = createFallbackMarkdownRenderer();
+            }
+        } catch (e) {
+            console.error('Error setting up marked:', e);
+            window.marked = createFallbackMarkdownRenderer();
+        }
+        
+        // 创建回退的markdown渲染器
+        function createFallbackMarkdownRenderer() {
+            return function(markdown) {
+                if (!markdown || typeof markdown !== 'string') {
+                    return '';
+                }
+                
+                // 基本的markdown渲染，重点支持表格
+                let result = markdown
+                    // 标题
+                    .replace(/^### (.*$)/gm, '<h3>$1</h3>')
+                    .replace(/^## (.*$)/gm, '<h2>$1</h2>')
+                    .replace(/^# (.*$)/gm, '<h1>$1</h1>')
+                    // 强调
+                    .replace(/\*\*(.*)\*\*/gm, '<strong>$1</strong>')
+                    .replace(/\*(.*)\*/gm, '<em>$1</em>')
+                    // 代码
+                    .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+                    .replace(/`([^`]+)`/g, '<code>$1</code>');
+                
+                // 处理表格
+                result = processTables(result);
+                
+                // 换行
+                return result.replace(/\n/g, '<br>');
+            };
+        }
+        
+        // 表格处理函数
+        function processTables(content) {
+            const tableRegex = /(^\|.*\|\s*)\n(^\|-+\|.*\|\s*)\n((^\|.*\|\s*\n)*)/gm;
+            return content.replace(tableRegex, function(match) {
+                let lines = match.split('\n').filter(line => line.trim());
+                if (lines.length < 2) return match;
+                
+                let html = '<table class="table table-striped table-bordered table-hover">';
+                
+                // 表头
+                html += '<thead><tr>';
+                let headers = lines[0].split('|').filter(h => h.trim());
+                headers.forEach(header => html += `<th>${header.trim()}</th>`);
+                html += '</tr></thead>';
+                
+                // 表体
+                html += '<tbody>';
+                for (let i = 2; i < lines.length; i++) {
+                    let cells = lines[i].split('|').filter(c => c.trim());
+                    if (cells.length > 0) {
+                        html += '<tr>';
+                        cells.forEach(cell => html += `<td>${cell.trim()}</td>`);
+                        html += '</tr>';
+                    }
+                }
+                html += '</tbody></table>';
+                return html;
+            });
+        }
+        
+        console.log('Final window.marked setup complete.');
+    </script>
+    <!-- 自定义样式 -->
+    <style>
+        /* 基础样式 */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        /* 顶部标题栏 */
+        .header {
+            padding: 15px 20px;
+            background-color: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+            z-index: 100;
+        }
+        
+        .header h1 {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 600;
+        }
+        
+        /* 左右分区容器 */
+        .viewer-container {
+            height: calc(100vh - 60px);
+        }
+        
+        /* 左侧PDF查看区域 */
+        .pdf-viewer {
+            height: 100%;
+            overflow: hidden;
+            border-right: 1px solid #dee2e6;
+        }
+        
+        /* PDF内容区域 - 支持独立滚动 */
+        .pdf-content {
+            height: 100%;
+            overflow-y: auto;
+            padding: 15px;
+        }
+        
+        /* 右侧报告区域 */
+        .report-viewer {
+            height: 100%;
+            overflow: hidden;
+        }
+        
+        /* 报告内容区域 - 支持独立滚动 */
+        .report-content {
+            height: 100%;
+            overflow-y: auto;
+            padding: 15px;
+        }
+        
+        /* 加载状态样式 */
+        .loading-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 200px;
+            width: 100%;
+        }
+        
+        .loading-spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-radius: 50%;
+            border-top: 4px solid #0d6efd;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* 错误提示样式 */
+        .error-message {
+            background-color: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+            border: 1px solid #f5c6cb;
+        }
+        
+        /* 报告内容样式 */
+        .report-section {
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #e9ecef;
+        }
+        
+        .report-section h2 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #495057;
+        }
+        
+        /* 响应式设计 - 小屏幕设备调整为上下布局 */
+        @media (max-width: 767px) {
+            .pdf-viewer, .report-viewer {
+                height: 50%;
+            }
+            
+            .pdf-viewer {
+                border-right: none;
+                border-bottom: 1px solid #dee2e6;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 顶部标题栏 -->
+    <div class="header">
+        <h1><i class="bi bi-file-text"></i> 候选人详情查看</h1>
+    </div>
+    
+    <!-- 主内容区域 - 左右二分 -->
+    <div class="container-fluid viewer-container">
+        <div class="row h-100">
+            <!-- 左侧PDF查看区域 -->
+            <div class="col-md-6 h-100 pdf-viewer">
+                <div class="pdf-content">
+                    <div class="loading-container" id="pdf-loading">
+                        <div class="loading-spinner"></div>
+                        <p>正在加载简历文件...</p>
+                    </div>
+                    
+                    <!-- PDF内容将通过JavaScript动态加载到这里 -->
+                    <div id="pdf-container" style="display: none;">
+                        <div class="mb-3">
+                            <strong>简历文件：</strong><span id="resume-filename" class="text-primary">加载中...</span>
+                        </div>
+                        <iframe id="pdf-frame" width="100%" height="800px" style="border: none;"></iframe>
+                    </div>
+                    
+                    <!-- 错误提示容器 -->
+                    <div id="pdf-error" class="error-message" style="display: none;">
+                        <i class="bi bi-exclamation-triangle"></i> <span id="pdf-error-text">加载简历文件失败</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧报告区域 -->
+            <div class="col-md-6 h-100 report-viewer">
+                <div class="report-content">
+                    <div class="loading-container" id="report-loading">
+                        <div class="loading-spinner"></div>
+                        <p>正在加载分析报告...</p>
+                    </div>
+                    
+
+                    
+                    <!-- 报告全文 -->
+                    <div class="report-section" style="display: none;">
+                        <div id="full-report" class="bg-light p-4 rounded">暂无详细报告内容</div>
+                    </div>
+                    
+                    <!-- 整合HR评审显示与编辑 -->
+                    <div class="report-section" style="display: none;">
+                        <h2><i class="bi bi-person-check"></i> HR评审</h2>
+                        <div class="card">
+                            <div class="card-body">
+                                <!-- 显示模式 -->
+                                <div id="hr-display-mode">
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <strong>评审结果：</strong>
+                                            <button id="hr-edit-btn" class="btn btn-sm btn-outline-primary">
+                                                <i class="bi bi-pencil"></i> 编辑
+                                            </button>
+                                        </div>
+                                        <span id="hr-review-result" class="badge" style="font-size: 14px;">待定</span>
+                                    </div>
+                                    <div>
+                                        <strong>评审备注：</strong>
+                                        <p id="hr-review-comment" class="bg-light p-3 rounded">暂无评审备注</p>
+                                    </div>
+                                </div>
+                                
+                                <!-- 编辑模式（默认隐藏） -->
+                                <div id="hr-edit-mode" style="display: none;">
+                                    <form id="hr-review-form">
+                                        <div class="mb-3">
+                                            <label for="hr-review-select" class="form-label">评审结果</label>
+                                            <select class="form-select" id="hr-review-select" name="hr_review">
+                                                <option value="">请选择评审结果</option>
+                                                <option value="通过">通过</option>
+                                                <option value="不通过">不通过</option>
+                                                <option value="待定">待定</option>
+                                            </select>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="hr-review-textarea" class="form-label">评审备注</label>
+                                            <textarea class="form-control" id="hr-review-textarea" name="hr_comment" rows="3" placeholder="请输入评审备注..."></textarea>
+                                        </div>
+                                        <div class="d-flex gap-2">
+                                            <button type="submit" class="btn btn-primary">保存</button>
+                                            <button type="button" id="hr-cancel-edit" class="btn btn-secondary">取消</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 整合上级领导评审显示与编辑 -->
+                    <div class="report-section" style="display: none;">
+                        <h2><i class="bi bi-people"></i> 上级领导评审</h2>
+                        <div class="card">
+                            <div class="card-body">
+                                <!-- 显示模式 -->
+                                <div id="manager-display-mode">
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <strong>评审结果：</strong>
+                                            <button id="manager-edit-btn" class="btn btn-sm btn-outline-primary">
+                                                <i class="bi bi-pencil"></i> 编辑
+                                            </button>
+                                        </div>
+                                        <span id="manager-review-result" class="badge" style="font-size: 14px;">待定</span>
+                                    </div>
+                                    <div>
+                                        <strong>评审备注：</strong>
+                                        <p id="manager-review-comment" class="bg-light p-3 rounded">暂无评审备注</p>
+                                    </div>
+                                </div>
+                                
+                                <!-- 编辑模式（默认隐藏） -->
+                                <div id="manager-edit-mode" style="display: none;">
+                                    <form id="manager-review-form">
+                                        <div class="mb-3">
+                                            <label for="manager-review-select" class="form-label">评审结果</label>
+                                            <select class="form-select" id="manager-review-select" name="manager_review">
+                                                <option value="">请选择评审结果</option>
+                                                <option value="通过">通过</option>
+                                                <option value="不通过">不通过</option>
+                                                <option value="待定">待定</option>
+                                            </select>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="manager-review-textarea" class="form-label">评审备注</label>
+                                            <textarea class="form-control" id="manager-review-textarea" name="manager_comment" rows="3" placeholder="请输入评审备注..."></textarea>
+                                        </div>
+                                        <div class="d-flex gap-2">
+                                            <button type="submit" class="btn btn-primary">保存</button>
+                                            <button type="button" id="manager-cancel-edit" class="btn btn-secondary">取消</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 错误提示容器 -->
+                    <div id="report-error" class="error-message" style="display: none;">
+                        <i class="bi bi-exclamation-triangle"></i> <span id="report-error-text">加载分析报告失败</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 本地Bootstrap Bundle JS -->
+    <script src="/static/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- 页面逻辑脚本 -->
+    <script>
+        // 从URL获取候选人ID参数
+        function getCandidateIdFromUrl() {
+            const urlParams = new URLSearchParams(window.location.search);
+            return urlParams.get('candidate_id') || urlParams.get('id');
+        }
+        
+        // 加载候选人简历文件
+        function loadResumeFile(candidateId) {
+            document.getElementById('pdf-loading').style.display = 'flex';
+            document.getElementById('pdf-container').style.display = 'none';
+            document.getElementById('pdf-error').style.display = 'none';
+            
+            try {
+                const pdfFrame = document.getElementById('pdf-frame');
+                pdfFrame.src = `/api/view-resume/${candidateId}`;
+                
+                pdfFrame.onload = function() {
+                    document.getElementById('pdf-loading').style.display = 'none';
+                    document.getElementById('pdf-container').style.display = 'block';
+                };
+                
+                pdfFrame.onerror = function() {
+                    document.getElementById('pdf-loading').style.display = 'none';
+                    document.getElementById('pdf-error').style.display = 'block';
+                    document.getElementById('pdf-error-text').textContent = '加载简历文件失败';
+                };
+            } catch (e) {
+                document.getElementById('pdf-loading').style.display = 'none';
+                document.getElementById('pdf-error').style.display = 'block';
+                document.getElementById('pdf-error-text').textContent = '加载简历时发生错误';
+            }
+        }
+        
+        // 加载候选人报告数据
+        function loadCandidateReport(candidateId) {
+            document.getElementById('report-loading').style.display = 'flex';
+            const reportSections = document.querySelectorAll('.report-section');
+            reportSections.forEach(section => {
+                section.style.display = 'none';
+            });
+            document.getElementById('report-error').style.display = 'none';
+            
+            fetch(`/api/candidate-report/${candidateId}`)
+                .then(response => {
+                    if (!response.ok) throw new Error('获取报告失败');
+                    return response.json();
+                })
+                .then(report => {
+                    document.getElementById('report-loading').style.display = 'none';
+                    
+                    // 渲染Markdown内容为HTML
+                    function renderMarkdown(content) {
+                        if (!content || typeof content !== 'string') {
+                            return '';
+                        }
+                        
+                        try {
+                            console.log('开始渲染Markdown:', content.substring(0, 100) + '...');
+                            
+                            // 检测是否包含表格
+                            const hasTables = content.includes('|') && content.includes('-');
+                            console.log('检测到表格:', hasTables);
+                            
+                            // 只使用window.marked函数
+                            if (typeof window.marked === 'function') {
+                                console.log('使用window.marked函数渲染');
+                                let html = window.marked(content);
+                                
+                                // 增强表格样式
+                                if (hasTables) {
+                                    html = html.replace(/<table>/g, '<table class="table table-striped table-hover table-sm">');
+                                    console.log('表格样式已增强');
+                                }
+                                
+                                console.log('渲染结果预览:', html.substring(0, 150) + '...');
+                                return html;
+                            } else {
+                                console.log('window.marked不可用，使用自定义渲染');
+                                return directMarkdownRender(content);
+                            }
+                        } catch (error) {
+                            console.error('渲染Markdown时出错:', error);
+                            return directMarkdownRender(content);
+                        }
+                    }
+                    
+                    // 直接的markdown渲染函数
+                    function directMarkdownRender(content) {
+                        if (!content || typeof content !== 'string') {
+                            return '';
+                        }
+                        
+                        // 基本格式化
+                        let result = content
+                            // 标题
+                            .replace(/^### (.*$)/gm, '<h3>$1</h3>')
+                            .replace(/^## (.*$)/gm, '<h2>$1</h2>')
+                            .replace(/^# (.*$)/gm, '<h1>$1</h1>')
+                            // 强调
+                            .replace(/\*\*(.*)\*\*/gm, '<strong>$1</strong>')
+                            .replace(/\*(.*)\*/gm, '<em>$1</em>')
+                            // 代码
+                            .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+                            .replace(/`([^`]+)`/g, '<code>$1</code>');
+                        
+                        // 表格处理 - 针对各种表格格式
+                        result = processTables(result);
+                        
+                        // 处理换行
+                        return result.replace(/\n/g, '<br>');
+                    }
+                    
+                    // 专门的表格处理函数
+                    function processTables(content) {
+                        // 匹配表格行，更宽松的正则表达式以支持各种表格格式
+                        const lines = content.split('\n');
+                        let inTable = false;
+                        let tableLines = [];
+                        let result = '';
+                        let tableCount = 0;
+                        
+                        // 第一遍：识别表格块
+                        for (let i = 0; i < lines.length; i++) {
+                            const line = lines[i].trim();
+                            
+                            // 检查是否是表格行
+                            const isTableLine = line.startsWith('|') && line.endsWith('|') && line.split('|').length > 2;
+                            const isSeparatorLine = line.startsWith('|') && line.endsWith('|') && /^\|[-:\s]*\|$/.test(line.replace(/[^|:\s-]/g, ''));
+                            
+                            if (isTableLine || isSeparatorLine) {
+                                if (!inTable) {
+                                    inTable = true;
+                                    tableLines = [];
+                                }
+                                tableLines.push(line);
+                            } else {
+                                // 如果不在表格中，直接添加
+                                if (inTable) {
+                                    // 处理累积的表格行
+                                    result += createTableFromLines(tableLines);
+                                    tableCount++;
+                                    inTable = false;
+                                }
+                                result += line + '\n';
+                            }
+                        }
+                        
+                        // 处理最后一个表格（如果有）
+                        if (inTable) {
+                            result += createTableFromLines(tableLines);
+                            tableCount++;
+                        }
+                        
+                        console.log('Processed tables:', tableCount);
+                        return result;
+                    }
+                    
+                    // 从表格行创建HTML表格
+                    function createTableFromLines(tableLines) {
+                        if (!tableLines || tableLines.length < 2) return tableLines.join('\n');
+                        
+                        let html = '<table class="table table-striped table-bordered table-hover">';
+                        
+                        // 表头
+                        html += '<thead><tr>';
+                        let headers = tableLines[0].split('|').filter(h => h.trim());
+                        headers.forEach(header => html += `<th>${header.trim()}</th>`);
+                        html += '</tr></thead>';
+                        
+                        // 表体 - 从第一个非分隔行开始
+                        html += '<tbody>';
+                        for (let i = 1; i < tableLines.length; i++) {
+                            const line = tableLines[i];
+                            // 更强力的分隔行检测 - 检查是否只包含-:和空格
+                            if (/^\|[-:\s]*\|$/.test(line.replace(/[^|:\s-]/g, '')) || 
+                                line.trim().includes(':---') || line.trim().includes('---:')) {
+                                continue;
+                            }
+                            
+                            // 跳过空行
+                            if (!line.trim()) {
+                                continue;
+                            }
+                            
+                            // 分割单元格并过滤空白
+                            let cells = line.split('|').filter(c => c.trim());
+                            if (cells.length > 0) {
+                                html += '<tr>';
+                                cells.forEach(cell => {
+                                    // 清理单元格内容，确保不包含HTML标签
+                                    const cellContent = cell.trim().replace(/<[^>]*>/g, '').replace(/^:---$|^---:$|^---$/, '');
+                                    html += `<td>${cellContent}</td>`;
+                                });
+                                html += '</tr>';
+                            }
+                        }
+                        html += '</tbody></table>';
+                        
+                        console.log('Created table with headers:', headers.length);
+                        return html;
+                    }
+                    
+                    document.getElementById('full-report').innerHTML = renderMarkdown(report.full_report || '暂无报告内容');
+                    
+                    // 显示简历文件名（如果报告中包含）
+                    if (report.resume_filename) {
+                        document.getElementById('resume-filename').textContent = report.resume_filename;
+                    } else {
+                        // 尝试从URL推断文件名
+                        try {
+                            // 发送请求获取文件名
+                            fetch(`/api/get-resume-filename/${candidateId}`)
+                                .then(response => {
+                                    if (response.ok) {
+                                        return response.json();
+                                    }
+                                    throw new Error('获取文件名失败');
+                                })
+                                .then(data => {
+                                    if (data.filename) {
+                                        document.getElementById('resume-filename').textContent = data.filename;
+                                    }
+                                })
+                                .catch(() => {
+                                    // 如果API调用失败，使用默认名称
+                                    document.getElementById('resume-filename').textContent = `简历_${candidateId}.pdf`;
+                                });
+                        } catch (e) {
+                            document.getElementById('resume-filename').textContent = `简历_${candidateId}.pdf`;
+                        }
+                    }
+                    
+                    // 渲染HR评审信息
+                    const hrResult = document.getElementById('hr-review-result');
+                    hrResult.textContent = report.hr_review || '待定';
+                    if (report.hr_review === '通过') hrResult.className = 'badge bg-success';
+                    else if (report.hr_review === '不通过') hrResult.className = 'badge bg-danger';
+                    else hrResult.className = 'badge bg-secondary';
+                    
+                    document.getElementById('hr-review-comment').textContent = report.hr_comment || '暂无备注';
+                    
+                    // 渲染上级评审信息
+                    const managerResult = document.getElementById('manager-review-result');
+                    managerResult.textContent = report.manager_review || '待定';
+                    if (report.manager_review === '通过') managerResult.className = 'badge bg-success';
+                    else if (report.manager_review === '不通过') managerResult.className = 'badge bg-danger';
+                    else managerResult.className = 'badge bg-secondary';
+                    
+                    document.getElementById('manager-review-comment').textContent = report.manager_comment || '暂无备注';
+                    
+                    // 设置表单初始值，用于编辑模式
+                    document.getElementById('hr-review-select').value = report.hr_review || '';
+                    document.getElementById('hr-review-textarea').value = report.hr_comment || '';
+                    
+                    document.getElementById('manager-review-select').value = report.manager_review || '';
+                    document.getElementById('manager-review-textarea').value = report.manager_comment || '';
+                    
+                    // 显示所有报告部分
+                    reportSections.forEach(section => {
+                        section.style.display = 'block';
+                    });
+                })
+                .catch(error => {
+                    document.getElementById('report-loading').style.display = 'none';
+                    document.getElementById('report-error').style.display = 'block';
+                    document.getElementById('report-error-text').textContent = '加载报告失败';
+                });
+        }
+        
+        // 页面加载时执行
+        document.addEventListener('DOMContentLoaded', function() {
+            const candidateId = getCandidateIdFromUrl();
+            if (candidateId) {
+                loadResumeFile(candidateId);
+                loadCandidateReport(candidateId);
+                
+                // HR评审编辑模式切换
+                document.getElementById('hr-edit-btn').addEventListener('click', function() {
+                    document.getElementById('hr-display-mode').style.display = 'none';
+                    document.getElementById('hr-edit-mode').style.display = 'block';
+                });
+                
+                // HR评审取消编辑
+                document.getElementById('hr-cancel-edit').addEventListener('click', function() {
+                    document.getElementById('hr-edit-mode').style.display = 'none';
+                    document.getElementById('hr-display-mode').style.display = 'block';
+                });
+                
+                // 上级领导评审编辑模式切换
+                document.getElementById('manager-edit-btn').addEventListener('click', function() {
+                    document.getElementById('manager-display-mode').style.display = 'none';
+                    document.getElementById('manager-edit-mode').style.display = 'block';
+                });
+                
+                // 上级领导评审取消编辑
+                document.getElementById('manager-cancel-edit').addEventListener('click', function() {
+                    document.getElementById('manager-edit-mode').style.display = 'none';
+                    document.getElementById('manager-display-mode').style.display = 'block';
+                });
+                
+                // 设置HR评审表单提交事件
+                document.getElementById('hr-review-form').addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    submitReview(candidateId, 'hr', {
+                        hr_review: document.getElementById('hr-review-select').value,
+                        hr_comment: document.getElementById('hr-review-textarea').value
+                    });
+                });
+                
+                // 设置上级评审表单提交事件
+                document.getElementById('manager-review-form').addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    submitReview(candidateId, 'manager', {
+                        manager_review: document.getElementById('manager-review-select').value,
+                        manager_comment: document.getElementById('manager-review-textarea').value
+                    });
+                });
+            } else {
+                document.getElementById('pdf-error').style.display = 'block';
+                document.getElementById('report-error').style.display = 'block';
+            }
+        });
+        
+        // 提交评审结果
+        function submitReview(candidateId, reviewType, reviewData) {
+            // 从cookie中获取CSRF令牌
+            function getCsrfToken() {
+                const cookieValue = document.cookie
+                    .split('; ')
+                    .find(row => row.startsWith('XSRF-TOKEN='))
+                    ?.split('=')[1];
+                return cookieValue ? decodeURIComponent(cookieValue) : '';
+            }
+            
+            // 构建正确的数据格式
+            const requestData = {
+                candidate_id: candidateId,
+                ...reviewData
+            };
+            
+            fetch(`/api/submit-review`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCsrfToken()
+                },
+                body: JSON.stringify(requestData)
+            })
+            .then(response => {
+                if (!response.ok) throw new Error('提交评审失败');
+                return response.json();
+            })
+            .then(data => {
+                // 显示成功提示
+                alert('评审提交成功！');
+                // 重新加载报告以更新显示
+                loadCandidateReport(candidateId);
+                
+                // 返回到显示模式
+                if (reviewType === 'hr') {
+                    document.getElementById('hr-edit-mode').style.display = 'none';
+                    document.getElementById('hr-display-mode').style.display = 'block';
+                } else if (reviewType === 'manager') {
+                    document.getElementById('manager-edit-mode').style.display = 'none';
+                    document.getElementById('manager-display-mode').style.display = 'block';
+                }
+            })
+            .catch(error => {
+                console.error('提交评审时出错:', error);
+                alert('提交评审失败，请重试');
+            });
+        }
+    </script>
+</body>
+</html>

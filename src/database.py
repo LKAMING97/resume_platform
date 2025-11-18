@@ -380,7 +380,7 @@ class Database:
                     r.created_at, t.standard_jd as jd_content,
                     r.hr_review, r.hr_comment,
                     r.manager_review, r.manager_comment,
-                    r.process_status
+                    r.process_status, r.filename  -- 添加filename字段，用于简历查看功能
                 FROM reports r
                 LEFT JOIN tasks t ON r.task_id = t.id
                 WHERE r.id = %s
@@ -409,6 +409,8 @@ class Database:
                 'full_report': row['full_report'] or '',
                 'created_at': row['created_at'],
                 'jd_content': row['jd_content'] or '',
+                # 添加filename字段，用于简历查看功能
+                'filename': row.get('filename') or '',
                 # 添加评审相关字段
                 'hr_review': row['hr_review'] or '待定',
                 'hr_comment': row['hr_comment'] or '',

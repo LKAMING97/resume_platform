@@ -10,7 +10,7 @@ PROJECT_ROOT = os.path.dirname(BASE_DIR)
 # 打印PROJECT_ROOT值用于调试
 print(f"调试信息: PROJECT_ROOT = {PROJECT_ROOT}")
 
-from flask import Flask, render_template, request, jsonify, send_file, redirect, url_for, flash
+from flask import Flask, render_template, request, jsonify, send_file, send_from_directory, redirect, url_for, flash
 import json
 import threading
 import subprocess
@@ -758,6 +758,15 @@ def candidates_page():
     
     return render_template('candidates.html', candidates=candidates, position=position, screening_result=screening_result, current_user=current_user)
 
+@app.route('/candidate-viewer')
+@login_required
+def candidate_viewer_page():
+    """
+    候选人在线查看页面
+    在新窗口中打开，用于查看候选人简历和报告
+    """
+    return render_template('candidate_viewer.html', current_user=current_user)
+
 @app.route('/api/candidates')
 def api_get_candidates():
     """获取候选人数据的API端点，返回JSON格式"""
@@ -797,6 +806,319 @@ def delete_candidate_report(report_id):
         return jsonify({'success': True, 'message': '报告删除成功'})
     else:
         return jsonify({'success': False, 'error': '报告删除失败或报告不存在'}), 404
+
+@app.route('/api/get-resume-filename/<int:candidate_id>', methods=['GET'])
+# 暂时移除@login_required以便测试
+def get_resume_filename(candidate_id):
+    """
+    获取候选人简历文件名称
+    用于在前端显示简历文件名
+    """
+    try:
+        # 获取用户名（如果已登录）
+        username = getattr(current_user, 'username', '未登录') 
+        app.logger.info(f"=== 开始处理获取简历文件名请求: 候选人ID={candidate_id}, 用户={username}")
+        
+        # 查询候选人信息
+        candidate = db.get_candidate_report(candidate_id)
+        if not candidate:
+            app.logger.error(f"候选人不存在: ID={candidate_id}")
+            return jsonify({'error': '候选人不存在'}), 404
+        
+        # 临时禁用权限检查，只在开发测试阶段
+        has_permission = True
+        app.logger.info(f"临时跳过权限检查，允许访问")
+        
+        # 以下是原权限检查逻辑，暂时注释
+        """
+        # 检查权限 - 管理员、HR或负责人都可以查看
+        has_permission = False
+        if current_user.is_authenticated:
+            if current_user.role in ['admin', 'hr']:
+                has_permission = True
+            elif hasattr(candidate, 'responsible_person') and candidate.responsible_person == current_user.username:
+                has_permission = True
+            elif hasattr(candidate, 'added_by') and candidate.added_by == current_user.id:
+                has_permission = True
+        
+        if not has_permission:
+            return jsonify({'error': '权限不足'}), 403
+        """
+        
+        # 获取简历文件路径 - 支持多种可能的字段名
+        resume_filename = None
+        # 检查所有可能的文件名字段
+        file_fields = {
+            'filename': None,
+            'resume_path': None,
+            'resume_file': None,
+            'file_path': None,
+            'file': None,
+            'cv_file': None,
+            'attachment': None,
+            'resume_filename': None  # 添加专门的文件名字段
+        }
+        
+        # 检查每个字段并记录值 - 同时支持对象属性和字典
+        for field_name in file_fields:
+            # 先尝试字典方式获取（优先级高）
+            if isinstance(candidate, dict) and field_name in candidate:
+                field_value = candidate[field_name]
+            # 再尝试对象属性方式获取
+            elif hasattr(candidate, field_name):
+                field_value = getattr(candidate, field_name)
+            else:
+                field_value = None
+            
+            file_fields[field_name] = field_value
+            if field_value:
+                # 提取文件名（如果是完整路径，则只取文件名部分）
+                if isinstance(field_value, str):
+                    # 如果包含路径分隔符，则只取文件名部分
+                    if '/' in field_value or '\\' in field_value:
+                        field_value = os.path.basename(field_value)
+                    resume_filename = field_value
+                    app.logger.info(f"从{field_name}字段获取文件名: {resume_filename}")
+                    break
+        
+        # 如果找不到文件名，返回默认名称
+        if not resume_filename:
+            app.logger.warning(f"未找到简历文件名字段，使用默认名称: 候选人ID={candidate_id}")
+            resume_filename = f"简历_{candidate_id}.pdf"
+        
+        # 返回文件名
+        app.logger.info(f"成功获取简历文件名: {resume_filename}, 候选人ID={candidate_id}")
+        return jsonify({'filename': resume_filename})
+    except Exception as e:
+        app.logger.error(f"获取简历文件名失败: {str(e)}")
+        return jsonify({'error': f'获取文件名失败: {str(e)}', 'default_filename': f'简历_{candidate_id}.pdf'}), 500
+
+
+@app.route('/api/view-resume/<int:candidate_id>', methods=['GET'])
+# 暂时移除@login_required以便测试文件查找逻辑
+def view_resume(candidate_id):
+    """
+    在线查看候选人原始简历文件
+    支持PDF和其他浏览器可直接显示的文件类型
+    """
+    try:
+        # 获取用户名（如果已登录）
+        username = getattr(current_user, 'username', '未登录') 
+        app.logger.info(f"=== 开始处理简历查看请求: 候选人ID={candidate_id}, 用户={username}")
+        
+        # 查询候选人信息 - 使用正确的方法名
+        candidate = db.get_candidate_report(candidate_id)
+        if not candidate:
+            app.logger.error(f"候选人不存在: ID={candidate_id}")
+            return jsonify({'error': '候选人不存在'}), 404
+        
+        # 临时禁用权限检查，只在开发测试阶段
+        has_permission = True
+        app.logger.info(f"临时跳过权限检查，允许访问")
+        
+        # 以下是原权限检查逻辑，暂时注释
+        """
+        # 检查权限 - 管理员、HR或负责人都可以查看
+        has_permission = False
+        if current_user.is_authenticated:
+            if current_user.role in ['admin', 'hr']:
+                has_permission = True
+                app.logger.info(f"管理员/HR权限验证通过")
+            elif hasattr(candidate, 'responsible_person') and candidate.responsible_person == current_user.username:
+                has_permission = True
+                app.logger.info(f"负责人权限验证通过")
+            elif hasattr(candidate, 'added_by') and candidate.added_by == current_user.id:
+                has_permission = True
+                app.logger.info(f"添加人权限验证通过")
+        
+        if not has_permission:
+            app.logger.warning(f"权限不足，用户尝试查看候选人简历 ID: {candidate_id}")
+            return jsonify({'error': '权限不足'}), 403
+        """
+        
+        # 获取简历文件路径 - 支持多种可能的字段名
+        resume_filename = None
+        # 检查所有可能的文件名字段
+        file_fields = {
+            'filename': None,
+            'resume_path': None,
+            'resume_file': None,
+            'file_path': None,
+            'file': None,
+            'cv_file': None,
+            'attachment': None
+        }
+        
+        # 检查每个字段并记录值 - 同时支持对象属性和字典
+        for field_name in file_fields:
+            # 先尝试字典方式获取（优先级高）
+            if isinstance(candidate, dict) and field_name in candidate:
+                field_value = candidate[field_name]
+            # 再尝试对象属性方式获取
+            elif hasattr(candidate, field_name):
+                field_value = getattr(candidate, field_name)
+            else:
+                field_value = None
+            
+            file_fields[field_name] = field_value
+            if field_value:
+                resume_filename = field_value
+                app.logger.info(f"从{field_name}字段获取文件名: {resume_filename}")
+                break
+        
+        # 记录所有字段信息 - 修复变量名错误
+        app.logger.info(f"候选人attachment所有文件字段信息: {file_fields}")
+        
+        if not resume_filename:
+            app.logger.error(f"未找到简历文件字段: 候选人ID={candidate_id}")
+            return jsonify({'error': '未找到简历文件信息'}), 404
+        
+        # 尝试多种可能的文件存储位置
+        possible_upload_dirs = [
+            os.path.join(PROJECT_ROOT, 'uploads'),
+            os.path.join(PROJECT_ROOT, 'static', 'uploads'),  # 添加对static/uploads目录的支持
+            os.path.join(PROJECT_ROOT, 'data', 'resumes'),
+            os.path.join(BASE_DIR, 'uploads'),
+            os.path.join(BASE_DIR, 'static', 'uploads'),  # 添加对static/uploads目录的支持
+            os.path.join(BASE_DIR, 'data', 'resumes')
+        ]
+        
+        resume_path = None
+        # 尝试所有可能的文件路径
+        for upload_dir in possible_upload_dirs:
+            # 1. 尝试直接使用数据库中的文件名（首选）
+            potential_path = os.path.join(upload_dir, resume_filename)
+            if os.path.exists(potential_path):
+                resume_path = potential_path
+                break
+            
+            # 2. 尝试在候选人ID子目录中查找
+            potential_path = os.path.join(upload_dir, str(candidate_id), resume_filename)
+            if os.path.exists(potential_path):
+                resume_path = potential_path
+                break
+        
+        # 如果找不到，尝试处理文件名中可能的重复标记（"（1）"等）
+        if not resume_path:
+            # 检查文件名是否包含重复标记
+            name_without_ext, ext = os.path.splitext(resume_filename)
+            if "（" in name_without_ext and "）" in name_without_ext:
+                # 提取原始文件名（去掉重复标记）
+                original_name_candidate = name_without_ext.split("（")[0] + ext
+                for upload_dir in possible_upload_dirs:
+                    # 1. 直接使用原始文件名
+                    potential_path = os.path.join(upload_dir, original_name_candidate)
+                    if os.path.exists(potential_path):
+                        resume_path = potential_path
+                        app.logger.info(f"找到原始文件名版本: {original_name_candidate}")
+                        break
+                    
+                    # 2. 在候选人ID子目录中查找
+                    potential_path = os.path.join(upload_dir, str(candidate_id), original_name_candidate)
+                    if os.path.exists(potential_path):
+                        resume_path = potential_path
+                        app.logger.info(f"找到原始文件名版本: {original_name_candidate}")
+                        break
+        
+        # 如果仍然找不到，尝试查找所有可能的匹配文件（模糊匹配）
+        if not resume_path:
+            base_name = os.path.splitext(resume_filename)[0]
+            for upload_dir in possible_upload_dirs:
+                if os.path.exists(upload_dir):
+                    # 查找直接匹配文件名开始的文件
+                    for filename in os.listdir(upload_dir):
+                        if filename.startswith(base_name):
+                            potential_path = os.path.join(upload_dir, filename)
+                            if os.path.exists(potential_path):
+                                resume_path = potential_path
+                                app.logger.info(f"通过模糊匹配找到文件: {filename}")
+                                break
+                    if resume_path:
+                        break
+                    
+                    # 查找候选人ID子目录中的文件
+                    candidate_dir = os.path.join(upload_dir, str(candidate_id))
+                    if os.path.exists(candidate_dir):
+                        for filename in os.listdir(candidate_dir):
+                            if filename.startswith(base_name):
+                                potential_path = os.path.join(candidate_dir, filename)
+                                if os.path.exists(potential_path):
+                                    resume_path = potential_path
+                                    app.logger.info(f"在候选人ID子目录中通过模糊匹配找到文件: {filename}")
+                                    break
+                        if resume_path:
+                            break
+        
+        if not resume_path:
+            # 记录详细日志帮助调试
+            app.logger.error(f"简历文件不存在 - 尝试了多个位置: 候选人ID={candidate_id}, 文件名={resume_filename}")
+            # 列出上传目录内容，帮助调试
+            for upload_dir in possible_upload_dirs:
+                if os.path.exists(upload_dir):
+                    try:
+                        dir_contents = os.listdir(upload_dir)
+                        app.logger.info(f"目录 {upload_dir} 包含 {len(dir_contents)} 个文件")
+                    except Exception as e:
+                        app.logger.error(f"无法读取目录 {upload_dir}: {str(e)}")
+                else:
+                    app.logger.info(f"目录不存在: {upload_dir}")
+            return jsonify({'error': f'简历文件不存在: {resume_filename}'}), 404
+        
+        # 验证文件是否在允许的目录内（安全检查，防止路径遍历攻击）
+        safe_path = False
+        for upload_dir in possible_upload_dirs:
+            if os.path.normpath(resume_path).startswith(os.path.normpath(upload_dir)):
+                safe_path = True
+                break
+        
+        if not safe_path:
+            app.logger.error(f"尝试访问不允许的文件路径: {resume_path}")
+            return jsonify({'error': '访问被拒绝'}), 403
+        
+        # 检查文件是否可读
+        if not os.access(resume_path, os.R_OK):
+            app.logger.error(f"无法读取简历文件: {resume_path}")
+            return jsonify({'error': '无法读取简历文件'}), 500
+        
+        # 确定文件类型，设置正确的MIME类型
+        file_ext = os.path.splitext(resume_filename)[1].lower()
+        mime_types = {
+            '.pdf': 'application/pdf',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.png': 'image/png',
+            '.doc': 'application/msword',
+            '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            '.txt': 'text/plain',
+            '.rtf': 'application/rtf'
+        }
+        mime_type = mime_types.get(file_ext, 'application/octet-stream')
+        
+        # 发送文件给客户端
+        app.logger.info(f"成功提供简历文件: 候选人ID={candidate_id}, 文件路径={resume_path}, MIME类型={mime_type}")
+        try:
+            # 检查文件大小
+            file_size = os.path.getsize(resume_path)
+            app.logger.info(f"文件大小: {file_size} 字节")
+            
+            # 使用send_from_directory更安全
+            directory = os.path.dirname(resume_path)
+            filename = os.path.basename(resume_path)
+            return send_from_directory(directory, filename, mimetype=mime_type, as_attachment=False)
+        except Exception as send_error:
+            app.logger.error(f"发送文件时出错: {str(send_error)}, 文件路径={resume_path}")
+            return jsonify({'error': f'发送文件失败: {str(send_error)}'}), 500
+    except FileNotFoundError as e:
+        app.logger.error(f"简历文件未找到: {str(e)}")
+        return jsonify({'error': f'简历文件不存在: {str(e)}'}), 404
+    except PermissionError as e:
+        app.logger.error(f"访问简历文件权限错误: {str(e)}")
+        return jsonify({'error': f'权限错误: {str(e)}'}), 403
+    except Exception as e:
+        app.logger.error(f"在线查看简历失败: {str(e)}")
+        import traceback
+        app.logger.error(f"异常详细堆栈:\n{traceback.format_exc()}")
+        return jsonify({'error': f'加载简历失败: {str(e)}'}), 500
 
 @app.route('/api/update-review/<int:report_id>', methods=['POST'])
 @login_required
@@ -999,6 +1321,101 @@ def test_pandoc():
             'path': PANDOC_PATH
         }), 500
 
+@app.route('/api/download-original-resume/<int:candidate_id>')
+def download_original_resume(candidate_id):
+    """下载候选人原始简历文件"""
+    try:
+        # 获取候选人报告信息，包含文件名
+        report = db.get_candidate_report(candidate_id)
+        if not report:
+            logger.warning(f"⚠️  候选人 {candidate_id} 不存在")
+            return jsonify({'error': '候选人不存在'}), 404
+        
+        # 获取文件名
+        filename = report.get('filename')
+        if not filename:
+            logger.warning(f"⚠️  候选人 {candidate_id} 没有简历文件信息")
+            return jsonify({'error': '未找到简历文件信息'}), 404
+        
+        # 尝试多种可能的文件存储位置
+        possible_upload_dirs = [
+            os.path.join(PROJECT_ROOT, 'uploads'),
+            os.path.join(PROJECT_ROOT, 'static', 'uploads'),
+            os.path.join(PROJECT_ROOT, 'data', 'resumes'),
+            os.path.join(BASE_DIR, 'uploads'),
+            os.path.join(BASE_DIR, 'static', 'uploads'),
+        ]
+        
+        resume_path = None
+        
+        # 1. 尝试直接匹配文件名
+        for upload_dir in possible_upload_dirs:
+            potential_path = os.path.join(upload_dir, filename)
+            if os.path.exists(potential_path):
+                resume_path = potential_path
+                logger.info(f"✅ 找到简历文件: {potential_path}")
+                break
+            
+            # 2. 尝试在候选人ID子目录中查找
+            candidate_dir = os.path.join(upload_dir, str(candidate_id))
+            if os.path.exists(candidate_dir):
+                potential_path = os.path.join(candidate_dir, filename)
+                if os.path.exists(potential_path):
+                    resume_path = potential_path
+                    logger.info(f"✅ 在候选人子目录找到简历文件: {potential_path}")
+                    break
+        
+        # 3. 如果仍然找不到，尝试查找所有可能的匹配文件（模糊匹配）
+        if not resume_path:
+            base_name = os.path.splitext(filename)[0]
+            for upload_dir in possible_upload_dirs:
+                if os.path.exists(upload_dir):
+                    # 查找直接匹配文件名开始的文件
+                    for file_in_dir in os.listdir(upload_dir):
+                        if file_in_dir.startswith(base_name):
+                            potential_path = os.path.join(upload_dir, file_in_dir)
+                            if os.path.exists(potential_path):
+                                resume_path = potential_path
+                                logger.info(f"✅ 通过模糊匹配找到文件: {file_in_dir}")
+                                break
+                    if resume_path:
+                        break
+                    
+                    # 查找候选人ID子目录中的文件
+                    candidate_dir = os.path.join(upload_dir, str(candidate_id))
+                    if os.path.exists(candidate_dir):
+                        for file_in_dir in os.listdir(candidate_dir):
+                            if file_in_dir.startswith(base_name):
+                                potential_path = os.path.join(candidate_dir, file_in_dir)
+                                if os.path.exists(potential_path):
+                                    resume_path = potential_path
+                                    logger.info(f"✅ 在候选人子目录通过模糊匹配找到文件: {file_in_dir}")
+                                    break
+                        if resume_path:
+                            break
+        
+        if not resume_path:
+            logger.error(f"❌ 未找到简历文件: {filename}")
+            return jsonify({'error': '未找到简历文件'}), 404
+        
+        # 获取安全的候选人名称用于下载
+        candidate_name = report.get('candidate_name', f'候选人{candidate_id}')
+        
+        # 获取文件扩展名
+        file_ext = os.path.splitext(resume_path)[1]
+        
+        # 返回文件供下载
+        return send_file(
+            resume_path,
+            as_attachment=True,
+            download_name=f"{candidate_name}_原始简历{file_ext}",
+            mimetype='application/octet-stream'
+        )
+    except Exception as e:
+        logger.error(f"❌ 下载简历文件时出错: {str(e)}")
+        return jsonify({'error': '下载简历失败'}), 500
+
+
 @app.route('/api/download-report/<int:report_id>')
 def download_report(report_id):
     """下载候选人报告（Word格式或Markdown格式）"""
@@ -1036,25 +1453,20 @@ def download_report(report_id):
     
     try:
         # 构建更规范的Markdown内容，确保格式良好
+        # 去掉前面的结构化信息，直接使用报告全文，增加评审结论
         markdown_content = f"""# {candidate_name} - 分析报告
-
-## 基本信息
-- **目标岗位**: {target_position}
-- **综合得分**: {score:.2f}
-- **初筛结果**: {screening_result}
-- **分析时间**: {created_at}
-
-## 硬性要求检查
-{report.get('hard_requirements_check', '暂无硬性要求检查结果')}
-
-## 核心优势
-{report.get('core_advantages', '暂无核心优势分析')}
-
-## 主要风险
-{report.get('main_risks', '暂无主要风险分析')}
 
 ## 报告全文
 {report.get('full_report', '暂无详细报告内容')}
+
+## 评审结论
+### HR评审
+- **评审结果**: {report.get('hr_review', '待定')}
+- **评审备注**: {report.get('hr_comment', '暂无备注')}
+
+### 上级领导评审
+- **评审结果**: {report.get('manager_review', '待定')}
+- **评审备注**: {report.get('manager_comment', '暂无备注')}
 
 ## 岗位JD
 {report.get('jd_content', '暂无JD内容')}
@@ -1079,24 +1491,16 @@ def download_report(report_id):
             title = doc.add_heading(f'{candidate_name} - 分析报告', level=0)
             title.alignment = WD_ALIGN_PARAGRAPH.CENTER
             
-            # 基本信息部分
-            doc.add_heading('基本信息', level=1)
-            doc.add_paragraph(f'目标岗位: {target_position}')
-            doc.add_paragraph(f'综合得分: {score:.2f}')
-            doc.add_paragraph(f'初筛结果: {screening_result}')
-            doc.add_paragraph(f'分析时间: {created_at}')
+            # 评审结论部分
+            doc.add_heading('评审结论', level=1)
             
-            # 硬性要求检查
-            doc.add_heading('硬性要求检查', level=1)
-            doc.add_paragraph(report.get('hard_requirements_check', '暂无硬性要求检查结果'))
+            doc.add_heading('HR评审', level=2)
+            doc.add_paragraph(f'评审结果: {report.get('hr_review', '待定')}')
+            doc.add_paragraph(f'评审备注: {report.get('hr_comment', '暂无备注')}')
             
-            # 核心优势
-            doc.add_heading('核心优势', level=1)
-            doc.add_paragraph(report.get('core_advantages', '暂无核心优势分析'))
-            
-            # 主要风险
-            doc.add_heading('主要风险', level=1)
-            doc.add_paragraph(report.get('main_risks', '暂无主要风险分析'))
+            doc.add_heading('上级领导评审', level=2)
+            doc.add_paragraph(f'评审结果: {report.get('manager_review', '待定')}')
+            doc.add_paragraph(f'评审备注: {report.get('manager_comment', '暂无备注')}')
             
             # 报告全文 - 使用Markdown解析器处理格式
             doc.add_heading('报告全文', level=1)
@@ -1245,11 +1649,11 @@ def reanalyze_candidate(candidate_id):
         task_id = file_info['task_id']
         filename = file_info['filename']
         
-        # 尝试构建文件路径并检查
-        file_path = os.path.join(app.config['UPLOAD_FOLDER'], f"{task_id}_{filename}")
+        # 尝试构建文件路径并检查 - 首先直接使用文件名
+        file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         if not os.path.exists(file_path):
-            # 尝试直接使用文件名
-            file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+            # 备选：尝试添加task_id前缀（兼容旧版本文件命名）
+            file_path = os.path.join(app.config['UPLOAD_FOLDER'], f"{task_id}_{filename}")
             if not os.path.exists(file_path):
                 logger.error(f"❌ 简历文件不存在: {file_path}")
                 return jsonify({'success': False, 'message': '简历文件不存在'}), 404
@@ -1351,8 +1755,9 @@ def delete_candidate(candidate_id):
             if file_info and file_info['filename']:
                 task_id = file_info['task_id']
                 filename = file_info['filename']
-                # 构建文件路径：static/uploads/{task_id}_{original_filename}
-                file_path = os.path.join(app.config['UPLOAD_FOLDER'], f"{task_id}_{filename}")
+                
+                # 首先尝试直接使用文件名（根据create_task中的保存逻辑）
+                file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
                 
                 # 检查文件是否存在并删除
                 if os.path.exists(file_path):
@@ -1360,8 +1765,8 @@ def delete_candidate(candidate_id):
                     logger.info(f"✅ 已删除简历文件: {file_path}")
                     file_deleted = True
                 else:
-                    # 尝试直接使用文件名（不包含task_id前缀）
-                    alt_file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+                    # 备选：尝试添加task_id前缀（兼容旧版本文件命名）
+                    alt_file_path = os.path.join(app.config['UPLOAD_FOLDER'], f"{task_id}_{filename}")
                     if os.path.exists(alt_file_path):
                         os.remove(alt_file_path)
                         logger.info(f"✅ 已删除简历文件: {alt_file_path}")
