@@ -21,6 +21,116 @@ from dify_client import DifyClient
 from database import Database
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from passlib.hash import pbkdf2_sha256
+# 导入python-docx库用于docx文件生成
+from docx import Document
+from docx.shared import Inches, Pt
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+import markdown
+from bs4 import BeautifulSoup
+
+# 定义一个函数来解析Markdown内容并添加到Word文档
+def parse_markdown_to_docx(doc, markdown_content):
+    """
+    解析Markdown内容并添加到Word文档中，特别处理标题、表格等格式
+    
+    Args:
+        doc: docx.Document对象
+        markdown_content: Markdown格式的文本内容
+    """
+    try:
+        # 先检查内容是否为空
+        if not markdown_content or not markdown_content.strip():
+            doc.add_paragraph("内容为空")
+            return
+            
+        # 转换Markdown为HTML，使用更高级的转换选项
+        html_content = markdown.markdown(markdown_content, extensions=['tables', 'fenced_code'])
+        # 使用BeautifulSoup解析HTML
+        soup = BeautifulSoup(html_content, 'html.parser')
+        
+        # 遍历HTML元素并添加到文档
+        for element in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'table']):
+            if element.name.startswith('h'):
+                # 处理标题
+                level = int(element.name[1])
+                # docx只支持到3级标题，更高的级别降级处理
+                doc_level = min(level, 3)
+                text = element.get_text().strip()
+                if text:
+                    doc.add_heading(text, level=doc_level)
+            elif element.name == 'p':
+                # 处理段落
+                text = element.get_text().strip()
+                if text:
+                    doc.add_paragraph(text)
+            elif element.name == 'ul' or element.name == 'ol':
+                # 处理列表
+                for li in element.find_all('li'):
+                    text = li.get_text().strip()
+                    if text:
+                        # 创建列表项（docx没有直接的列表类型，使用缩进和符号模拟）
+                        if element.name == 'ul':
+                            doc.add_paragraph(f'• {text}')
+                        else:
+                            # 对于有序列表，我们需要先获取序号，但这里简化处理
+                            doc.add_paragraph(f'1. {text}')
+            elif element.name == 'table':
+                # 处理表格，增强版
+                try:
+                    # 首先获取表格的所有行，包括表头
+                    all_rows = element.find_all('tr')
+                    if not all_rows:
+                        continue
+                    
+                    # 获取表头或第一行来确定列数
+                    first_row = all_rows[0]
+                    first_cells = first_row.find_all(['th', 'td'])
+                    col_count = len(first_cells)
+                    
+                    if col_count == 0:
+                        continue
+                    
+                    # 创建正确列数的表格
+                    table = doc.add_table(rows=1, cols=col_count)
+                    table.style = 'Table Grid'
+                    
+                    # 填充第一行（可能是表头）
+                    hdr_cells = table.rows[0].cells
+                    for i, cell in enumerate(first_cells):
+                        if i < col_count:
+                            # 清理文本，处理特殊字符
+                            text = cell.get_text().strip()
+                            # 处理常见的特殊字符问题
+                            text = text.replace('&lt;', '<').replace('&gt;', '>').replace('&amp;', '&')
+                            hdr_cells[i].text = text
+                    
+                    # 处理其余行
+                    for row in all_rows[1:]:
+                        cells = row.find_all(['th', 'td'])
+                        if cells:
+                            row_cells = table.add_row().cells
+                            for i, cell in enumerate(cells):
+                                if i < col_count:  # 确保不会越界
+                                    # 清理文本，处理特殊字符
+                                    text = cell.get_text().strip()
+                                    # 处理常见的特殊字符问题
+                                    text = text.replace('&lt;', '<').replace('&gt;', '>').replace('&amp;', '&')
+                                    row_cells[i].text = text
+                    
+                    logger.info(f"✅ 成功处理表格，行数: {len(all_rows)}, 列数: {col_count}")
+                except Exception as table_error:
+                    logger.error(f"❌ 处理表格时出错: {str(table_error)}")
+                    # 如果表格处理失败，尝试直接添加表格的原始文本
+                    doc.add_paragraph("警告：无法正确解析表格格式。")
+                    # 尝试提取表格文本作为回退
+                    table_text = "\n".join([row.get_text(separator=" | ").strip() for row in all_rows])
+                    if table_text:
+                        doc.add_paragraph(table_text)
+    except Exception as e:
+        logger.error(f"❌ 解析Markdown到Word时出错: {str(e)}")
+        # 如果解析失败，回退到简单的文本添加
+        doc.add_paragraph("警告：无法正确解析Markdown格式，以下是原始内容：")
+        doc.add_paragraph(markdown_content if markdown_content else "(空内容)")
 
 # PROJECT_ROOT已在文件开头定义
 
@@ -898,20 +1008,34 @@ def download_report(report_id):
         logger.warning(f"⚠️  报告 {report_id} 不存在")
         return jsonify({'error': '报告不存在'}), 404
     
-    # 创建临时目录
-    temp_dir = tempfile.mkdtemp()
-    md_file_path = None
-    output_file_path = None
+    # 创建一个应用可控的临时目录，避免权限问题
+    temp_files_dir = os.path.join(PROJECT_ROOT, 'temp_files')
+    try:
+        # 确保临时目录存在且有正确权限
+        os.makedirs(temp_files_dir, exist_ok=True)
+        # 设置目录权限为755，确保应用有足够权限操作
+        os.chmod(temp_files_dir, 0o755)
+        logger.info(f"✅ 临时文件目录已创建/确认: {temp_files_dir}")
+    except Exception as e:
+        logger.error(f"❌ 创建临时目录失败: {str(e)}")
+        # 回退到系统临时目录
+        temp_files_dir = tempfile.gettempdir()
+        logger.warning(f"⚠️  使用系统临时目录: {temp_files_dir}")
+    
+    # 安全处理可能为None的值
+    candidate_name = report.get('candidate_name', '未知候选人')
+    target_position = report.get('target_position', '未知岗位')
+    score = report.get('score', 0)
+    screening_result = report.get('screening_result', '未知')
+    created_at = report.get('created_at', '未知时间')
+    
+    # 生成安全的文件名（避免中文路径问题）
+    safe_filename = f"report_{report_id}"
+    md_file_path = os.path.join(temp_files_dir, f"{safe_filename}.md")
+    output_file_path = os.path.join(temp_files_dir, f"{safe_filename}.docx")
     
     try:
         # 构建更规范的Markdown内容，确保格式良好
-        # 安全处理可能为None的值
-        candidate_name = report.get('candidate_name', '未知候选人')
-        target_position = report.get('target_position', '未知岗位')
-        score = report.get('score', 0)
-        screening_result = report.get('screening_result', '未知')
-        created_at = report.get('created_at', '未知时间')
-        
         markdown_content = f"""# {candidate_name} - 分析报告
 
 ## 基本信息
@@ -936,31 +1060,97 @@ def download_report(report_id):
 {report.get('jd_content', '暂无JD内容')}
 """
         
-        # 创建临时Markdown文件
-        md_file_path = os.path.join(temp_dir, f"report_{report_id}.md")
-        with open(md_file_path, 'w', encoding='utf-8') as f:
-            f.write(markdown_content)
+        # 创建临时Markdown文件，增加错误处理
+        try:
+            with open(md_file_path, 'w', encoding='utf-8') as f:
+                f.write(markdown_content)
+            logger.info(f"✅ Markdown文件已创建: {md_file_path}")
+        except Exception as e:
+            logger.error(f"❌ 创建Markdown文件失败: {str(e)}")
+            return jsonify({'error': '生成报告文件失败'}), 500
         
-        # 创建输出Word文件路径
-        output_file_path = os.path.join(temp_dir, f"{candidate_name}_分析报告.docx")
+        # 首先尝试使用python-docx作为首选方案，避免pandoc的潜在问题
+        logger.info("📄 使用python-docx创建docx文件")
+        try:
+            # 创建新的Word文档
+            doc = Document()
+            
+            # 标题
+            title = doc.add_heading(f'{candidate_name} - 分析报告', level=0)
+            title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            
+            # 基本信息部分
+            doc.add_heading('基本信息', level=1)
+            doc.add_paragraph(f'目标岗位: {target_position}')
+            doc.add_paragraph(f'综合得分: {score:.2f}')
+            doc.add_paragraph(f'初筛结果: {screening_result}')
+            doc.add_paragraph(f'分析时间: {created_at}')
+            
+            # 硬性要求检查
+            doc.add_heading('硬性要求检查', level=1)
+            doc.add_paragraph(report.get('hard_requirements_check', '暂无硬性要求检查结果'))
+            
+            # 核心优势
+            doc.add_heading('核心优势', level=1)
+            doc.add_paragraph(report.get('core_advantages', '暂无核心优势分析'))
+            
+            # 主要风险
+            doc.add_heading('主要风险', level=1)
+            doc.add_paragraph(report.get('main_risks', '暂无主要风险分析'))
+            
+            # 报告全文 - 使用Markdown解析器处理格式
+            doc.add_heading('报告全文', level=1)
+            full_report = report.get('full_report', '暂无详细报告内容')
+            # 使用我们的解析函数处理Markdown格式
+            parse_markdown_to_docx(doc, full_report)
+            
+            # 岗位JD
+            doc.add_heading('岗位JD', level=1)
+            doc.add_paragraph(report.get('jd_content', '暂无JD内容'))
+            
+            # 保存文档
+            doc.save(output_file_path)
+            
+            # 验证文件是否成功创建
+            if os.path.exists(output_file_path) and os.path.getsize(output_file_path) > 0:
+                logger.info(f"✅ python-docx文件已创建，大小: {os.path.getsize(output_file_path)} 字节")
+                # 确保文件权限正确
+                os.chmod(output_file_path, 0o644)
+                # 返回Word文件供下载，使用原始候选人名称作为下载文件名
+                return send_file(
+                    output_file_path,
+                    as_attachment=True,
+                    download_name=f"{candidate_name}_分析报告.docx",
+                    mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                )
+            else:
+                logger.error("❌ python-docx创建的文件不存在或为空")
+        except Exception as e:
+            logger.error(f"❌ python-docx创建文档失败: {str(e)}")
         
-        # 尝试使用直接调用pandoc命令行工具的方式
+        # 如果python-docx失败且pandoc可用，尝试使用pandoc作为备选
         if PANDOC_PATH:
-            logger.info(f"📄 开始使用命令行转换报告，pandoc路径: {PANDOC_PATH}")
+            logger.info(f"📄 使用pandoc转换报告，pandoc路径: {PANDOC_PATH}")
             try:
-                # 直接使用subprocess调用pandoc命令行工具
-                result = subprocess.run(
+                # 直接使用subprocess调用pandoc命令行工具，增加更多错误处理
+                # 设置超时，避免长时间阻塞
+                process = subprocess.Popen(
                     [PANDOC_PATH, md_file_path, '-o', output_file_path, '--wrap=preserve'],
-                    capture_output=True,
-                    text=True,
-                    timeout=30  # 设置超时，避免长时间阻塞
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True
                 )
                 
-                if result.returncode == 0:
-                    logger.info("✅ 文档转换成功")
+                # 使用communicate代替run，更好地处理超时
+                stdout, stderr = process.communicate(timeout=30)
+                
+                if process.returncode == 0:
+                    logger.info("✅ pandoc文档转换成功")
                     # 验证文件是否成功创建
                     if os.path.exists(output_file_path) and os.path.getsize(output_file_path) > 0:
                         logger.info(f"✅ 文件已创建，大小: {os.path.getsize(output_file_path)} 字节")
+                        # 确保文件权限正确
+                        os.chmod(output_file_path, 0o644)
                         # 返回Word文件供下载
                         return send_file(
                             output_file_path,
@@ -971,17 +1161,21 @@ def download_report(report_id):
                     else:
                         logger.error("❌ 转换后的文件不存在或为空")
                 else:
-                    logger.error(f"❌ pandoc命令执行失败，返回码: {result.returncode}")
-                    logger.error(f"错误输出: {result.stderr}")
+                    logger.error(f"❌ pandoc命令执行失败，返回码: {process.returncode}")
+                    logger.error(f"pandoc输出: {stdout}")
+                    logger.error(f"pandoc错误: {stderr}")
             except subprocess.TimeoutExpired:
-                logger.error("❌ pandoc命令执行超时")
+                logger.error("❌ pandoc命令执行超时，已终止")
+                process.kill()
             except Exception as e:
                 logger.error(f"❌ pandoc命令执行异常: {str(e)}")
         else:
             logger.warning("⚠️  Pandoc未找到，无法转换文档")
         
-        # 如果pandoc转换失败，返回Markdown文件作为备选
-        logger.info("📄 返回Markdown文件作为备选")
+        # 如果所有docx转换方法都失败，返回Markdown文件作为最后备选
+        logger.info("📄 所有docx转换方法失败，返回Markdown文件作为备选")
+        # 确保Markdown文件权限正确
+        os.chmod(md_file_path, 0o644)
         return send_file(
             md_file_path,
             as_attachment=True,
@@ -994,25 +1188,30 @@ def download_report(report_id):
         if md_file_path and os.path.exists(md_file_path):
             logger.info("📄 尝试返回已生成的Markdown文件")
             try:
-                candidate_name = report.get('candidate_name', '未知候选人')
+                # 确保文件权限正确
+                os.chmod(md_file_path, 0o644)
                 return send_file(
                     md_file_path,
                     as_attachment=True,
                     download_name=f"{candidate_name}_分析报告.md",
                     mimetype='text/markdown; charset=utf-8'
                 )
-            except:
-                pass
+            except Exception as send_error:
+                logger.error(f"❌ 返回Markdown文件失败: {str(send_error)}")
         return jsonify({'error': '生成报告失败，请稍后重试'}), 500
     finally:
-        # 确保临时目录被清理
+        # 清理临时文件，保留目录以避免权限问题
         try:
-            # 先检查是否存在再尝试删除
-            if os.path.exists(temp_dir):
-                shutil.rmtree(temp_dir)
-            logger.info(f"🧹 临时目录 {temp_dir} 已清理")
+            # 逐个删除文件而不是整个目录，避免权限问题
+            for file_path in [md_file_path, output_file_path]:
+                if file_path and os.path.exists(file_path):
+                    try:
+                        os.remove(file_path)
+                        logger.info(f"🧹 临时文件 {file_path} 已清理")
+                    except Exception as file_cleanup_error:
+                        logger.warning(f"⚠️  清理单个临时文件失败: {str(file_cleanup_error)}")
         except Exception as cleanup_error:
-            logger.error(f"🧹 清理临时文件失败: {str(cleanup_error)}")
+            logger.error(f"🧹 清理临时文件过程中发生错误: {str(cleanup_error)}")
 
 @app.route('/reanalyze-candidate/<int:candidate_id>', methods=['POST'])
 @login_required

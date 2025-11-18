@@ -150,6 +150,7 @@ cd src
 
 # 启动应用
 export PROJECT_ROOT="$(pwd)"
+export FLASK_RUN_PORT=5004
 echo -e "${BLUE}PROJECT_ROOT已设置为: $PROJECT_ROOT${NC}"
 echo -e "${BLUE}==========================================${NC}"
 echo -e "${GREEN}启动应用...${NC}"

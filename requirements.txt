@@ -17,6 +17,14 @@ requests==2.32.3
 # 文档处理
 python-docx==1.1.0
 PyPDF2==3.0.1
+pytz==2023.3
+
+# 用于Markdown解析的依赖
+markdown==3.4.1
+beautifulsoup4==4.12.2
+
+# 可选依赖，用于pandoc命令行工具的调用
+pyyaml==6.0.1
 
 # 文档转换
 pypandoc==1.11

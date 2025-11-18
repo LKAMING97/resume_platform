@@ -27,11 +27,12 @@ def create_test_file(filename):
 
 def upload_resume(filepath):
     """上传简历文件到服务器"""
-    url = f"{BASE_URL}/api/upload"
-    files = {'file': open(filepath, 'rb')}
+    url = f"{BASE_URL}/api/create_task"
+    files = {'files': (os.path.basename(filepath), open(filepath, 'rb'), 'application/pdf')}
+    data = {'standard_jd': '测试岗位描述'}
     
     try:
-        response = requests.post(url, files=files)
+        response = requests.post(url, files=files, data=data)
         response.raise_for_status()
         print(f"✓ 上传成功: {os.path.basename(filepath)}")
         print(f"  响应状态: {response.status_code}")
