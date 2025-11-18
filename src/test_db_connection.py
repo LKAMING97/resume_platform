@@ -8,7 +8,9 @@ connection_params = [
     {'host': 'localhost', 'user': 'root', 'password': 'Caciel0825', 'database': 'resume_db'},
     {'host': 'localhost', 'user': 'root', 'password': '', 'database': 'resume_db'},
     {'host': '127.0.0.1', 'user': 'root', 'password': 'Caciel0825', 'database': 'resume_db'},
-    {'host': '127.0.0.1', 'user': 'root', 'password': '', 'database': 'resume_db'}
+    {'host': '127.0.0.1', 'user': 'root', 'password': '', 'database': 'resume_db'},
+    {'host': 'localhost', 'user': 'root', 'password': 'Admin123', 'database': 'resume_db'},
+    {'host': '127.0.0.1', 'user': 'root', 'password': 'Admin123', 'database': 'resume_db'}
 ]
 
 print("开始测试数据库连接...")

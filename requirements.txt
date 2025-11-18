@@ -1,13 +1,25 @@
+# 简历智能分析平台 - 生产环境依赖文件
+
 # Web框架
 Flask==3.0.0
-flask-login
-passlib
 
 # 数据库连接
-pymysql==1.1.0
+PyMySQL==1.1.0
 
 # 网络请求
 requests==2.31.0
+
+# 文档处理
+python-docx==0.8.11
+
+# 文档转换
+pypandoc==1.11
+
+# 用户认证
+Flask-Login==0.6.3
+
+# 密码哈希
+passlib==1.7.4
 
 # 环境变量管理
 python-dotenv==1.0.0
@@ -31,4 +43,13 @@ click==8.1.7
 
 # 文件处理
 tqdm==4.66.1
+
+# 测试框架
+pytest==7.4.3
+pytest-flask==1.3.0
+pytest-cov==4.1.0
+
+# 用于测试的模拟数据
+python-magic==0.4.27
+requests-mock==1.11.0
 

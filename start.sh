@@ -56,13 +56,60 @@ if [ ! -f "requirements.txt" ]; then
     echo -e "${RED}错误: 未找到requirements.txt文件${NC}"
     echo -e "${BLUE}正在创建默认requirements.txt...${NC}"
     cat > requirements.txt << EOF
-flask
-mysql-connector-python
-python-dotenv
-requests
-python-docx
-PyPDF2
-pandoc
+# 简历智能分析平台 - 生产环境依赖文件
+
+# Web框架
+Flask==3.0.0
+
+# 数据库连接
+PyMySQL==1.1.0
+
+# 网络请求
+requests==2.31.0
+
+# 文档处理
+python-docx==0.8.11
+
+# 文档转换
+pypandoc==1.11
+
+# 用户认证
+Flask-Login==0.6.3
+
+# 密码哈希
+passlib==1.7.4
+
+# 环境变量管理
+python-dotenv==1.0.0
+
+# 安全加密
+cryptography==41.0.5
+
+# 文档处理
+python-docx==0.8.11
+PyPDF2==3.0.1
+
+# 文档转换 (替代pandoc命令行)
+pypandoc==1.11
+
+# 可能需要的其他依赖
+Werkzeug==3.0.1
+Jinja2==3.1.2
+MarkupSafe==2.1.3
+itsdangerous==2.1.2
+click==8.1.7
+
+# 文件处理
+tqdm==4.66.1
+
+# 测试框架
+pytest==7.4.3
+pytest-flask==1.3.0
+pytest-cov==4.1.0
+
+# 用于测试的模拟数据
+python-magic==0.4.27
+requests-mock==1.11.0
 EOF
     echo -e "${GREEN}✓ requirements.txt已创建${NC}"
 fi
@@ -92,43 +139,60 @@ if [ ! -f ".env" ]; then
     echo -e "${BLUE}您可以创建.env文件来配置数据库连接等参数${NC}"
 fi
 
-# 检查app.py文件
-if [ ! -f "app.py" ]; then
-    echo -e "${RED}错误: 未找到app.py文件${NC}"
+# 检查app.py文件，现在应该在src文件夹中
+if [ ! -f "src/app.py" ]; then
+    echo -e "${RED}错误: 未在src文件夹中找到app.py文件${NC}"
     exit 1
 fi
+
+# 切换到src目录
+cd src
 
 # 启动应用
 echo -e "${BLUE}==========================================${NC}"
 echo -e "${GREEN}启动应用...${NC}"
-echo -e "${GREEN}访问地址: http://localhost:5000${NC}"
-echo -e "${YELLOW}提示: 按 Ctrl+C 停止服务${NC}"
+echo -e "${GREEN}访问地址: http://localhost:5004${NC}"
 echo -e "${BLUE}==========================================${NC}"
 
-# 启动应用并捕获可能的错误
-python3 app.py > logs/app.log 2>&1 &
-APP_PID=$!
-
-# 等待应用启动
-echo -e "${BLUE}等待应用启动...${NC}"
-sleep 2
-
-# 检查应用是否正常启动
-if ps -p $APP_PID > /dev/null; then
-    echo -e "${GREEN}✓ 应用已成功启动，进程ID: $APP_PID${NC}"
-    echo -e "${BLUE}查看日志: tail -f logs/app.log${NC}"
-    # 输出日志的前几行
-    echo -e "${BLUE}最新日志:${NC}"
-    tail -n 10 logs/app.log
+# 检查是否需要后台运行模式
+if [ "$1" = "background" ]; then
+    # 后台运行模式
+    echo -e "${YELLOW}后台运行模式已启用${NC}"
+    nohup python3 app.py > ../app.log 2>&1 &
+    APP_PID=$!
+    echo -e "${GREEN}✓ 应用已在后台启动，进程ID: $APP_PID${NC}"
+    echo -e "${BLUE}日志文件: app.log${NC}"
+    echo -e "${BLUE}如需停止应用，请使用: kill $APP_PID${NC}"
 else
-    echo -e "${RED}错误: 应用启动失败${NC}"
-    echo -e "${BLUE}查看错误日志:${NC}"
-    cat logs/app.log
-    exit 1
+    # 前台运行模式（默认）
+    echo -e "${YELLOW}提示: 按 Ctrl+C 停止服务${NC}"
+    echo -e "${BLUE}==========================================${NC}"
+    
+    # 启动应用并捕获可能的错误（注意：日志文件路径需要相对于src目录）
+    python3 app.py > ../logs/app.log 2>&1 &
+    APP_PID=$!
+    
+    # 等待应用启动
+    echo -e "${BLUE}等待应用启动...${NC}"
+    sleep 2
+    
+    # 检查应用是否正常启动
+    if ps -p $APP_PID > /dev/null; then
+        echo -e "${GREEN}✓ 应用已成功启动，进程ID: $APP_PID${NC}"
+        echo -e "${BLUE}查看日志: tail -f logs/app.log${NC}"
+        # 输出日志的前几行
+        echo -e "${BLUE}最新日志:${NC}"
+        tail -n 10 logs/app.log
+    else
+        echo -e "${RED}错误: 应用启动失败${NC}"
+        echo -e "${BLUE}查看错误日志:${NC}"
+        cat logs/app.log
+        exit 1
+    fi
+    
+    # 提供如何停止应用的信息
+    echo -e "${BLUE}==========================================${NC}"
+    echo -e "${YELLOW}如需停止应用，请使用: kill $APP_PID${NC}"
+    echo -e "${BLUE}==========================================${NC}"
 fi
-
-# 提供如何停止应用的信息
-echo -e "${BLUE}==========================================${NC}"
-echo -e "${YELLOW}如需停止应用，请使用: kill $APP_PID${NC}"
-echo -e "${BLUE}==========================================${NC}"
 

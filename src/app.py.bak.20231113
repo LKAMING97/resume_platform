@@ -52,8 +52,20 @@ if PANDOC_PATH:
 else:
     logger.warning("⚠️  Pandoc未找到，报告下载功能将使用Markdown格式作为备选")
 
-app = Flask(__name__)
-app.config['UPLOAD_FOLDER'] = 'static/uploads'
+# 获取当前文件所在目录
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# 获取项目根目录（向上一级）
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+
+# 初始化Flask应用，明确指定模板和静态文件路径
+app = Flask(
+    __name__, 
+    template_folder=os.path.join(PROJECT_ROOT, 'templates'),
+    static_folder=os.path.join(PROJECT_ROOT, 'static')
+)
+
+# 配置上传文件夹的绝对路径
+app.config['UPLOAD_FOLDER'] = os.path.join(PROJECT_ROOT, 'static', 'uploads')
 app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024  # 10MB
 app.config['SECRET_KEY'] = 'your_secret_key_here'  # 用于session加密的密钥
 
@@ -92,11 +104,11 @@ def load_user(user_id):
         logger.error(f"加载用户时出错: {e}")
         return None
 
-# MySQL配置（从环境变量读取，增强安全性）
+# MySQL/MariaDB配置（从环境变量读取，增强安全性）
 db = Database(
     host=os.getenv('DB_HOST', 'localhost'),
-    user=os.getenv('DB_USER', 'root'),
-    password=os.getenv('DB_PASSWORD', 'Caciel0825'),
+    user=os.getenv('DB_USER', 'resume_app'),
+    password=os.getenv('DB_PASSWORD', 'Admin123'),
     database=os.getenv('DB_NAME', 'resume_db')
 )
 dify = DifyClient()
@@ -125,13 +137,14 @@ try:
             cursor.execute('SELECT * FROM users WHERE username = %s', ('admin',))
             admin = cursor.fetchone()
             if not admin:
-                # 创建默认管理员用户
-                password_hash = pbkdf2_sha256.hash('admin123')
+                # 创建默认管理员用户，密码从环境变量读取，如果没有则使用默认值
+                default_admin_password = os.getenv('DEFAULT_ADMIN_PASSWORD', 'resume_pass123')
+                password_hash = pbkdf2_sha256.hash(default_admin_password)
                 cursor.execute(
                     'INSERT INTO users (username, password_hash, name, role) VALUES (%s, %s, %s, %s)',
                     ('admin', password_hash, '系统管理员', 'admin')
                 )
-                logger.info("✅ 默认管理员账号创建成功: admin/admin123")
+                logger.info(f"✅ 默认管理员账号创建成功: admin/{default_admin_password}")
 except Exception as e:
     logger.error(f"❌ 数据库初始化失败: {e}")
 
@@ -1112,7 +1125,7 @@ if __name__ == '__main__':
     ensure_directories()
     
     # 配置服务
-    port = int(os.getenv('PORT', 5003))  # 修改默认端口为5003
+    port = int(os.getenv('PORT', 5004))  # 修改默认端口为5003
     
     logger.info("🚀 简历智能分析平台启动中...")
     logger.info(f"📝 访问地址: http://localhost:{port}")

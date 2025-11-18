@@ -5,13 +5,13 @@ from pymysql.cursors import DictCursor
 from contextlib import contextmanager
 
 class Database:
-    def __init__(self, host='localhost', user='root', password='Caciel0825', database='resume_db'):
-        """初始化MySQL连接配置"""
+    def __init__(self, host=None, user=None, password=None, database=None):
+        """初始化MySQL连接配置，从环境变量读取配置，如果没有则使用默认值"""
         self.config = {
-            'host': host,
-            'user': user,
-            'password': password,
-            'database': database,
+            'host': host or os.getenv('DB_HOST', 'localhost'),
+            'user': user or os.getenv('DB_USER', 'resume_user'),
+            'password': password or os.getenv('DB_PASSWORD', 'resume_pass123'),
+            'database': database or os.getenv('DB_NAME', 'resume_db'),
             'charset': 'utf8mb4',
             'cursorclass': DictCursor  # 返回字典格式
         }
@@ -67,18 +67,26 @@ class Database:
                         core_advantages TEXT,
                         main_risks TEXT,
                         full_report TEXT,
-                        result_json JSON,
+                        result_json TEXT,  -- 使用TEXT类型替代JSON以支持MariaDB 10.1
                         supplementary_info TEXT,
+                        hr_review VARCHAR(20) DEFAULT '待定',
+                        hr_comment TEXT,
+                        manager_review VARCHAR(20) DEFAULT '待定',
+                        manager_comment TEXT,
+                        process_status VARCHAR(20) DEFAULT 'HR筛选',
                         status VARCHAR(20) DEFAULT 'pending',
                         error_message TEXT,
                         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                         FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
                         INDEX idx_task_id (task_id),
-                        INDEX idx_status (status)
+                        INDEX idx_status (status),
+                        INDEX idx_reports_hr_review (hr_review),
+                        INDEX idx_reports_manager_review (manager_review)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 ''')
                 
-                # 如果表已存在，添加supplementary_info字段（如果不存在）
+                # 如果表已存在，添加缺失的字段
+                # 添加supplementary_info字段（如果不存在）
                 try:
                     cursor.execute("""
                         ALTER TABLE reports
@@ -90,6 +98,112 @@ class Database:
                         pass
                     else:
                         raise
+                
+                # 添加评审相关字段（如果不存在）
+                # 添加hr_review字段
+                try:
+                    cursor.execute("""
+                        ALTER TABLE reports
+                        ADD COLUMN hr_review VARCHAR(20) DEFAULT '待定'
+                    """)
+                except Exception as e:
+                    # 如果字段已存在，忽略错误
+                    if 'Duplicate column name' in str(e):
+                        pass
+                    else:
+                        raise
+                
+                # 添加hr_comment字段
+                try:
+                    cursor.execute("""
+                        ALTER TABLE reports
+                        ADD COLUMN hr_comment TEXT
+                    """)
+                except Exception as e:
+                    # 如果字段已存在，忽略错误
+                    if 'Duplicate column name' in str(e):
+                        pass
+                    else:
+                        raise
+                
+                # 添加manager_review字段
+                try:
+                    cursor.execute("""
+                        ALTER TABLE reports
+                        ADD COLUMN manager_review VARCHAR(20) DEFAULT '待定'
+                    """)
+                except Exception as e:
+                    # 如果字段已存在，忽略错误
+                    if 'Duplicate column name' in str(e):
+                        pass
+                    else:
+                        raise
+                
+                # 添加manager_comment字段
+                try:
+                    cursor.execute("""
+                        ALTER TABLE reports
+                        ADD COLUMN manager_comment TEXT
+                    """)
+                except Exception as e:
+                    # 如果字段已存在，忽略错误
+                    if 'Duplicate column name' in str(e):
+                        pass
+                    else:
+                        raise
+                
+                # 添加process_status字段
+                try:
+                    cursor.execute("""
+                        ALTER TABLE reports
+                        ADD COLUMN process_status VARCHAR(20) DEFAULT 'HR筛选'
+                    """)
+                except Exception as e:
+                    # 如果字段已存在，忽略错误
+                    if 'Duplicate column name' in str(e):
+                        pass
+                    else:
+                        raise
+                
+                # 如果表已存在且是JSON类型，修改为TEXT类型以支持MariaDB 10.1
+                try:
+                    # 检查result_json列的类型
+                    cursor.execute("""
+                        SELECT DATA_TYPE 
+                        FROM information_schema.columns 
+                        WHERE table_schema = DATABASE() 
+                        AND table_name = 'reports' 
+                        AND column_name = 'result_json'
+                    """)
+                    result = cursor.fetchone()
+                    # 如果是JSON类型，修改为TEXT类型
+                    if result and result['DATA_TYPE'] == 'json':
+                        cursor.execute("""
+                            ALTER TABLE reports
+                            MODIFY COLUMN result_json TEXT
+                        """)
+                except Exception as e:
+                    # 忽略错误
+                    print(f"修改result_json字段类型时发生错误（可能已为TEXT类型）: {e}")
+                
+                # 为评审字段创建索引以提高查询效率
+                try:
+                    # 为hr_review创建索引
+                    cursor.execute("""
+                        CREATE INDEX IF NOT EXISTS idx_reports_hr_review 
+                        ON reports(hr_review)
+                    """)
+                except Exception as e:
+                    print(f"创建hr_review索引时发生错误: {e}")
+                
+                try:
+                    # 为manager_review创建索引
+                    cursor.execute("""
+                        CREATE INDEX IF NOT EXISTS idx_reports_manager_review 
+                        ON reports(manager_review)
+                    """)
+                except Exception as e:
+                    print(f"创建manager_review索引时发生错误: {e}")
     
     def create_task(self, standard_jd, special_requirements, total_files):
         """创建任务"""

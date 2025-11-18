@@ -8,8 +8,30 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Bootstrap Icons -->
     <link href="https://unpkg.com/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    <!-- marked.js 用于渲染Markdown -->
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- marked.js 用于渲染Markdown，使用特定版本的CDN并添加备用方案 -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js" onload="console.log('✅ marked.js加载成功')" onerror="console.error('❌ 主CDN加载失败，尝试备用CDN'); document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"><\\/script>')"></script>
+    
+    <!-- 备用的简单markdown渲染函数 -->
+    <script>
+    // 如果marked对象未定义，提供一个简单的备用渲染函数
+    window.marked = window.marked || {
+        parse: function(text) {
+            console.warn('⚠️ 使用备用markdown渲染器');
+            // 简单的markdown转换
+            return text
+                .replace(/^# (.*$)/gm, '<h1>$1</h1>')
+                .replace(/^## (.*$)/gm, '<h2>$1</h2>')
+                .replace(/^### (.*$)/gm, '<h3>$1</h3>')
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/\n/g, '<br>')
+                .replace(/^- (.*$)/gm, '<li>$1</li>')
+                .replace(/(<li>.*<\/li>)+/g, function(match) {
+                    return '<ul>' + match + '</ul>';
+                });
+        }
+    };
+    </script>
     <!-- 自定义样式 -->
     <link rel="stylesheet" href="/static/css/style.css"/>
     <style>
@@ -640,31 +662,31 @@ ${data.created_at || '未知时间'}`;
         }
         
         // 查看候选人报告
-        function viewCandidateReport(candidateId, candidateName) {
-            // 设置模态框标题
-            document.getElementById('reportModalLabel').textContent = `候选人报告：${candidateName}`;
-            
-            // 显示加载状态
-            const reportContent = document.getElementById('report-content');
-            reportContent.innerHTML = '<div class="text-center py-5"><div class="spinner-border" role="status"><span class="sr-only">加载中...</span></div><p class="mt-2">加载报告中...</p></div>';
-            
-            // 打开模态框
-            reportModal.show();
-            
-            // 从API获取候选人报告
-            console.log(`获取候选人ID ${candidateId} 的报告`);
-            fetch(`/api/candidate-report/${candidateId}`)
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('获取报告失败');
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    // 检查数据格式并处理
-                    if (data && typeof data === 'object') {
-                        // 构建Markdown内容，只保留评审信息和完整报告，避免重复
-                        let markdownContent = `# 候选人报告
+function viewCandidateReport(candidateId, candidateName) {
+    // 设置模态框标题
+    document.getElementById('reportModalLabel').textContent = `候选人报告：${candidateName}`;
+    
+    // 显示加载状态
+    const reportContent = document.getElementById('report-content');
+    reportContent.innerHTML = '<div class="text-center py-5"><div class="spinner-border" role="status"><span class="sr-only">加载中...</span></div><p class="mt-2">加载报告中...</p></div>';
+    
+    // 打开模态框
+    reportModal.show();
+    
+    // 从API获取候选人报告
+    console.log(`获取候选人ID ${candidateId} 的报告`);
+    fetch(`/api/candidate-report/${candidateId}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('获取报告失败');
+            }
+            return response.json();
+        })
+        .then(data => {
+            // 检查数据格式并处理
+            if (data && typeof data === 'object') {
+                // 构建Markdown内容，只保留评审信息和完整报告，避免重复
+                let markdownContent = `# 候选人报告
 
 ## 评审信息
 - **AI初筛**: ${data.screening_result || '未确定'}
@@ -682,22 +704,47 @@ ${data.jd_content || '暂无信息'}
 ## 分析时间
 ${data.created_at || '未知时间'}`;
                     
-                        // 如果有content字段，优先使用
-                        if (data.content) {
-                            markdownContent = data.content;
-                        }
-                        
+                // 如果有content字段，优先使用
+                if (data.content) {
+                    markdownContent = data.content;
+                }
+                
+                // 安全地渲染Markdown内容
+                try {
+                    // 首先检查marked对象是否存在且可用
+                    if (typeof window.marked === 'object' && typeof window.marked.parse === 'function') {
+                        console.log('✅ 使用marked.js渲染Markdown');
                         // 使用marked.js渲染Markdown
                         const htmlContent = marked.parse(markdownContent);
                         reportContent.innerHTML = htmlContent;
                     } else {
-                        reportContent.innerHTML = `<div class="alert alert-warning">无法加载报告：返回数据格式不正确</div>`;
+                        console.warn('⚠️ marked.js不可用，显示原始内容');
+                        // 显示原始Markdown，带有基本样式
+                        reportContent.innerHTML = `
+                            <div class="alert alert-info">
+                                提示：Markdown渲染工具不可用，显示原始内容
+                            </div>
+                            <pre class="bg-light p-3 rounded border">${markdownContent}</pre>
+                        `;
                     }
-                })
-                .catch(error => {
+                } catch (error) {
                     console.error('加载报告错误:', error);
-                    reportContent.innerHTML = `<div class="alert alert-danger">加载报告时发生错误：${error.message}</div>`;
-                });
+                    // 错误捕获，确保页面不会崩溃
+                    reportContent.innerHTML = `
+                        <div class="alert alert-danger">
+                            Markdown渲染失败，请稍后再试
+                        </div>
+                        <pre class="bg-light p-3 rounded border">${markdownContent}</pre>
+                    `;
+                }
+            } else {
+                reportContent.innerHTML = `<div class="alert alert-warning">无法加载报告：返回数据格式不正确</div>`;
+            }
+        })
+        .catch(error => {
+            console.error('加载报告错误:', error);
+            reportContent.innerHTML = `<div class="alert alert-danger">加载报告时发生错误：${error.message}</div>`;
+        });
         }
         
         // 刷新候选人列表
