@@ -452,12 +452,47 @@ def create_task():
             saved_files = []
             # 保存每个文件的原始文件名和路径映射
             file_info_map = []
+            # 记录当前上传的文件名，用于检查同一批上传中的重复
+            uploaded_filenames = set()
+            
             for file in valid_files:
                 try:
-                    filename = f"{task_id}_{file.filename}"
-                    filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+                    # 检查文件名重复并生成唯一文件名
+                    original_filename = file.filename
+                    name_without_ext, ext = os.path.splitext(original_filename)
+                    
+                    # 检查同一批上传中是否有重复文件名
+                    if original_filename in uploaded_filenames:
+                        # 查找合适的序号
+                        counter = 1
+                        new_filename = f"{name_without_ext}（{counter}）{ext}"
+                        while new_filename in uploaded_filenames:
+                            counter += 1
+                            new_filename = f"{name_without_ext}（{counter}）{ext}"
+                        final_filename = new_filename
+                    else:
+                        # 检查上传目录中是否已存在该文件
+                        filepath = os.path.join(app.config['UPLOAD_FOLDER'], original_filename)
+                        if os.path.exists(filepath):
+                            # 查找合适的序号
+                            counter = 1
+                            new_filename = f"{name_without_ext}（{counter}）{ext}"
+                            while os.path.exists(os.path.join(app.config['UPLOAD_FOLDER'], new_filename)):
+                                counter += 1
+                                new_filename = f"{name_without_ext}（{counter}）{ext}"
+                            final_filename = new_filename
+                        else:
+                            # 文件不存在，可以直接使用原始文件名
+                            final_filename = original_filename
+                    
+                    # 保存到集合中，用于检查同一批上传中的重复
+                    uploaded_filenames.add(final_filename)
+                    
+                    # 构建文件路径并保存
+                    filepath = os.path.join(app.config['UPLOAD_FOLDER'], final_filename)
                     file.save(filepath)
                     saved_files.append(filepath)
+                    
                     # 保存文件信息，包括原始文件名和补充信息
                     file_supp_info = file_supplementary_info_map.get(file.filename, '')
                     file_info_map.append({
@@ -466,7 +501,7 @@ def create_task():
                         'supplementary_info': file_supp_info
                     })
                     db.create_report(task_id, file.filename)
-                    logger.info(f"✅ 保存文件成功: {file.filename}")
+                    logger.info(f"✅ 保存文件成功: {final_filename}（原始文件名: {file.filename}）")
                 except Exception as e:
                     logger.error(f"❌ 保存文件 {file.filename} 失败: {e}")
                     # 继续保存其他文件，不中断流程
@@ -497,6 +532,20 @@ def create_task():
         traceback.print_exc()
         return jsonify({'error': '服务器内部错误，请稍后重试'}), 500
 
+def extract_scores_from_rules(rules_content):
+    """从规则内容中提取总分和合格线"""
+    import re
+    score_total = 100
+    score_pass = 75
+    
+    # 提取总分和合格线
+    score_match = re.search(r'总分\s*([\d]+)\s*分，合格线\s*([\d]+)\s*分', rules_content)
+    if score_match:
+        score_total = int(score_match.group(1))
+        score_pass = int(score_match.group(2))
+    
+    return score_total, score_pass
+
 def process_task(task_id, standard_jd, special_requirements, file_info_map):
     """后台处理任务（线程实现）"""
     logger.info(f"[任务 {task_id}] 开始处理，共 {len(file_info_map)} 份简历")
@@ -513,6 +562,7 @@ def process_task(task_id, standard_jd, special_requirements, file_info_map):
             return
         
         logger.info(f"[任务 {task_id}] ✅ 评分标准生成成功")
+        # 保存评分规则到tasks表的scoring_rules字段
         db.save_scoring_rules(task_id, scoring_rules)
         
         # 2. 分析每份简历

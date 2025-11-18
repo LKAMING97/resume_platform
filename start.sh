@@ -171,7 +171,8 @@ else
     echo -e "${BLUE}==========================================${NC}"
     
     # 启动应用并捕获可能的错误
-    python3 src/app.py > logs/app.log 2>&1 &
+    mkdir -p ../logs
+    python3 app.py > ../logs/app.log 2>&1 &
     APP_PID=$!
     
     # 等待应用启动

@@ -13,8 +13,8 @@ class Database:
         """初始化MySQL连接配置，从环境变量读取配置，如果没有则使用默认值"""
         self.config = {
             'host': host or os.getenv('DB_HOST', 'localhost'),
-            'user': user or os.getenv('DB_USER', 'resume_user'),
-            'password': password or os.getenv('DB_PASSWORD', 'resume_pass123'),
+            'user': user or os.getenv('DB_USER', 'root'),
+            'password': password or os.getenv('DB_PASSWORD', 'Admin123'),
             'database': database or os.getenv('DB_NAME', 'resume_db'),
             'charset': 'utf8mb4',
             'cursorclass': DictCursor  # 返回字典格式
@@ -88,6 +88,8 @@ class Database:
                         INDEX idx_reports_manager_review (manager_review)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 ''')
+                
+                # 注意：评分规则不再单独存储在rules和rule_details表中，而是保存在tasks表的scoring_rules字段中
                 
                 # 如果表已存在，添加缺失的字段
                 # 添加supplementary_info字段（如果不存在）
@@ -235,12 +237,14 @@ class Database:
                 ''', (status, progress, task_id))
     
     def save_scoring_rules(self, task_id, scoring_rules):
-        """保存评分标准"""
+        """保存评分标准（向后兼容）"""
         with self.get_conn() as conn:
             with conn.cursor() as cursor:
                 cursor.execute('''
                     UPDATE tasks SET scoring_rules = %s WHERE id = %s
                 ''', (scoring_rules, task_id))
+    
+    # 注意：以下与rules和rule_details相关的方法已被移除，评分规则现在仅保存在tasks表的scoring_rules字段中
     
     def create_report(self, task_id, filename):
         """创建报告记录"""
@@ -252,14 +256,10 @@ class Database:
     
     def save_report_result(self, task_id, file_path, result):
         """保存分析结果"""
-        # file_path格式是: static/uploads/{task_id}_{original_filename}
-        # 但数据库中存储的是original_filename，所以需要提取
-        full_filename = os.path.basename(file_path)  # {task_id}_{original_filename}
-        # 提取原始文件名（去掉task_id_前缀）
-        if full_filename.startswith(f"{task_id}_"):
-            original_filename = full_filename[len(f"{task_id}_"):]
-        else:
-            original_filename = full_filename
+        # 现在直接使用原始文件名，不再添加task_id前缀
+        # 所以直接获取文件名的basename即可
+        full_filename = os.path.basename(file_path)
+        original_filename = full_filename
         
         with self.get_conn() as conn:
             with conn.cursor() as cursor:
@@ -294,11 +294,10 @@ class Database:
     
     def mark_report_failed(self, task_id, file_path, error_msg):
         """标记报告失败"""
+        # 现在直接使用原始文件名，不再添加task_id前缀
+        # 所以直接获取文件名的basename即可
         full_filename = os.path.basename(file_path)
-        if full_filename.startswith(f"{task_id}_"):
-            original_filename = full_filename[len(f"{task_id}_"):]
-        else:
-            original_filename = full_filename
+        original_filename = full_filename
         
         with self.get_conn() as conn:
             with conn.cursor() as cursor:
