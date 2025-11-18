@@ -37,6 +37,30 @@ static/uploads/*
 .DS_Store
 Thumbs.db
 
+# Docker
+Dockerfile
+Dockerfile.*
+docker-compose*.yml
+.docker/
+*.dockerfile
+
 # 日志
 *.log
+logs/api_request_debug_*.json
+
+# 备份文件
+*.bak
+*.bak.*
+*.backup
+*.backup.*
+*_backup
+*_backup.*
+
+# 重复文件
+*1.*
+*_old.*
+*_old
+
+# 测试缓存
+.pytest_cache/
 

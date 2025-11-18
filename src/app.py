@@ -1,8 +1,16 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
-from flask import Flask, render_template, request, jsonify, send_file, redirect, url_for, flash
+# 直接定义PROJECT_ROOT，确保它在任何情况下都可用
 import os
+# 获取当前文件所在目录
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# 获取项目根目录（向上一级）
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+# 打印PROJECT_ROOT值用于调试
+print(f"调试信息: PROJECT_ROOT = {PROJECT_ROOT}")
+
+from flask import Flask, render_template, request, jsonify, send_file, redirect, url_for, flash
 import json
 import threading
 import subprocess
@@ -14,9 +22,31 @@ from database import Database
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from passlib.hash import pbkdf2_sha256
 
+# PROJECT_ROOT已在文件开头定义
+
 # 配置日志记录
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+# 添加文件处理器，将日志写入项目根目录的logs文件夹
+try:
+    # 确保logs目录存在
+    logs_dir = os.path.join(PROJECT_ROOT, 'logs')
+    os.makedirs(logs_dir, exist_ok=True)
+    
+    # 创建文件处理器
+    file_handler = logging.FileHandler(os.path.join(logs_dir, 'app.log'), encoding='utf-8')
+    file_handler.setLevel(logging.INFO)
+    
+    # 设置日志格式
+    formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+    file_handler.setFormatter(formatter)
+    
+    # 添加到logger
+    logger.addHandler(file_handler)
+    logger.info("✅ 日志文件处理器配置成功")
+except Exception as e:
+    print(f"❌ 配置日志文件处理器失败: {e}")
 
 # 首先找到系统中的pandoc路径
 PANDOC_PATH = None
@@ -1113,7 +1143,8 @@ def ensure_directories():
     required_dirs = [
         app.config['UPLOAD_FOLDER'],
         'templates',
-        'static/css'
+        'static/css',
+        os.path.join(PROJECT_ROOT, 'logs')  # 确保logs目录存在
     ]
     
     for dir_path in required_dirs:

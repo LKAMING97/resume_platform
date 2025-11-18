@@ -149,6 +149,8 @@ fi
 cd src
 
 # 启动应用
+export PROJECT_ROOT="$(pwd)"
+echo -e "${BLUE}PROJECT_ROOT已设置为: $PROJECT_ROOT${NC}"
 echo -e "${BLUE}==========================================${NC}"
 echo -e "${GREEN}启动应用...${NC}"
 echo -e "${GREEN}访问地址: http://localhost:5004${NC}"
@@ -158,7 +160,7 @@ echo -e "${BLUE}==========================================${NC}"
 if [ "$1" = "background" ]; then
     # 后台运行模式
     echo -e "${YELLOW}后台运行模式已启用${NC}"
-    nohup python3 app.py > ../app.log 2>&1 &
+    nohup python3 src/app.py > app.log 2>&1 &
     APP_PID=$!
     echo -e "${GREEN}✓ 应用已在后台启动，进程ID: $APP_PID${NC}"
     echo -e "${BLUE}日志文件: app.log${NC}"
@@ -168,8 +170,8 @@ else
     echo -e "${YELLOW}提示: 按 Ctrl+C 停止服务${NC}"
     echo -e "${BLUE}==========================================${NC}"
     
-    # 启动应用并捕获可能的错误（注意：日志文件路径需要相对于src目录）
-    python3 app.py > ../logs/app.log 2>&1 &
+    # 启动应用并捕获可能的错误
+    python3 src/app.py > logs/app.log 2>&1 &
     APP_PID=$!
     
     # 等待应用启动
@@ -179,14 +181,14 @@ else
     # 检查应用是否正常启动
     if ps -p $APP_PID > /dev/null; then
         echo -e "${GREEN}✓ 应用已成功启动，进程ID: $APP_PID${NC}"
-        echo -e "${BLUE}查看日志: tail -f logs/app.log${NC}"
+        echo -e "${BLUE}查看日志: tail -f ../logs/app.log${NC}"
         # 输出日志的前几行
         echo -e "${BLUE}最新日志:${NC}"
-        tail -n 10 logs/app.log
+        tail -n 10 ../logs/app.log
     else
         echo -e "${RED}错误: 应用启动失败${NC}"
         echo -e "${BLUE}查看错误日志:${NC}"
-        cat logs/app.log
+        cat ../logs/app.log
         exit 1
     fi
     

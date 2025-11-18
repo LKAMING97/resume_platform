@@ -5,6 +5,11 @@ import time
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+# 获取当前文件所在目录
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# 获取项目根目录
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+
 class DifyClient:
     def __init__(self):
         self.base_url = os.getenv('DIFY_BASE_URL', 'http://192.168.177.44:4900')
@@ -172,11 +177,12 @@ class DifyClient:
                 
                 # 将请求数据保存到本地文件，用于调试
                 try:
-                    # 确保logs目录存在
-                    os.makedirs('logs', exist_ok=True)
+                    # 确保项目根目录下的logs目录存在
+                    logs_dir = os.path.join(PROJECT_ROOT, 'logs')
+                    os.makedirs(logs_dir, exist_ok=True)
                     # 生成时间戳文件名
                     timestamp = time.strftime("%Y%m%d_%H%M%S")
-                    log_file = f"logs/api_request_debug_{timestamp}.json"
+                    log_file = os.path.join(logs_dir, f"api_request_debug_{timestamp}.json")
                     
                     # 创建调试数据结构
                     debug_data = {

@@ -1,8 +1,12 @@
 import pymysql
 import json
 import os
+import logging
 from pymysql.cursors import DictCursor
 from contextlib import contextmanager
+
+# 配置logger
+logger = logging.getLogger(__name__)
 
 class Database:
     def __init__(self, host=None, user=None, password=None, database=None):
@@ -184,7 +188,7 @@ class Database:
                         """)
                 except Exception as e:
                     # 忽略错误
-                    print(f"修改result_json字段类型时发生错误（可能已为TEXT类型）: {e}")
+                    logger.warning(f"修改result_json字段类型时发生错误（可能已为TEXT类型）: {e}")
                 
                 # 为评审字段创建索引以提高查询效率
                 try:
@@ -194,7 +198,7 @@ class Database:
                         ON reports(hr_review)
                     """)
                 except Exception as e:
-                    print(f"创建hr_review索引时发生错误: {e}")
+                    logger.warning(f"创建hr_review索引时发生错误: {e}")
                 
                 try:
                     # 为manager_review创建索引
@@ -203,7 +207,7 @@ class Database:
                         ON reports(manager_review)
                     """)
                 except Exception as e:
-                    print(f"创建manager_review索引时发生错误: {e}")
+                    logger.warning(f"创建manager_review索引时发生错误: {e}")
     
     def create_task(self, standard_jd, special_requirements, total_files):
         """创建任务"""
@@ -416,7 +420,7 @@ class Database:
             
             return report
         except Exception as e:
-            print(f"获取候选人报告失败: {e}")
+            logger.error(f"获取候选人报告失败: {e}")
             return None
     
     def delete_candidate(self, candidate_id):
@@ -504,7 +508,7 @@ class Database:
             return affected_rows > 0
             
         except Exception as e:
-            print(f"更新候选人评审信息失败: {e}")
+            logger.error(f"更新候选人评审信息失败: {e}")
             return False
             
     def delete_candidate_report(self, report_id):
@@ -518,6 +522,6 @@ class Database:
             # 返回是否成功删除
             return affected_rows > 0
         except Exception as e:
-            print(f"删除候选人报告失败: {e}")
+            logger.error(f"删除候选人报告失败: {e}")
             return False
 

@@ -214,71 +214,93 @@ python app.py
 ## 项目结构
 
 ```
-├── app.py              # Flask主应用
-├── database.py         # 数据库操作模块
-├── dify_client.py      # Dify客户端
+├── README.md           # 项目说明文档
 ├── requirements.txt    # 依赖包列表
 ├── start.sh            # 启动脚本
+├── build.sh            # 构建脚本
 ├── .env.example        # 环境变量示例
-├── templates/          # HTML模板
-│   ├── base.html       # 基础模板
-│   ├── index.html      # 首页模板
-│   ├── reports.html    # 报告列表模板
-│   └── report_detail.html  # 报告详情模板
+├── .gitignore          # Git忽略文件
+├── config/             # 配置目录
+│   └── .env.example    # 配置示例
+├── rules/              # 规则文件目录
+├── logs/               # 日志目录
 ├── static/             # 静态资源
 │   ├── css/
 │   │   └── style.css   # 自定义样式
-│   ├── js/
-│   │   └── main.js     # 自定义JavaScript
 │   └── uploads/        # 上传文件目录
-├── tests/              # 测试文件
-│   ├── conftest.py     # 测试配置
-│   ├── test_app.py     # 应用测试
-│   ├── test_database.py # 数据库测试
-│   └── test_dify_client.py # Dify客户端测试
-└── utils/              # 工具函数
-    └── file_handler.py # 文件处理工具
+├── templates/          # HTML模板
+│   ├── candidates.html # 候选人列表模板
+│   ├── index.html      # 首页模板
+│   ├── login.html      # 登录页模板
+│   ├── result.html     # 结果页面模板
+│   └── users.html      # 用户管理模板
+└── src/                # 源代码目录
+    ├── app.py          # Flask主应用
+    ├── database.py     # 数据库操作模块
+    ├── dify_client.py  # Dify客户端
+    ├── __init__.py     # 包初始化文件
+    ├── models/         # 数据模型目录（未来MVC架构）
+    │   └── __init__.py
+    ├── routes/         # 路由目录（未来MVC架构）
+    │   └── __init__.py
+    ├── services/       # 业务服务目录（未来MVC架构）
+    │   └── __init__.py
+    └── tests/          # 测试文件
+        ├── README.md   # 测试说明文档
+        ├── __init__.py # 测试包初始化
+        ├── conftest.py # 测试配置
+        ├── test_app.py # 应用测试
+        ├── test_database.py # 数据库测试
+        └── test_dify_client.py # Dify客户端测试
 ```
 
 ### 模块详细说明
 
-1. **app.py** - 主应用文件
+1. **src/app.py** - 主应用文件
    - Flask应用初始化和配置
    - 路由定义（首页、上传、报告等）
    - 用户认证和会话管理
    - 异步任务处理和API接口
 
-2. **database.py** - 数据库模块
+2. **src/database.py** - 数据库模块
    - MySQL连接管理
    - 任务和报告数据操作
    - 候选人信息查询和管理
    - 数据库表结构定义
 
-3. **dify_client.py** - Dify客户端
+3. **src/dify_client.py** - Dify客户端
    - Dify API调用封装
    - 评分标准生成
    - 简历分析工作流调用
    - 错误处理和重试机制
 
 4. **templates/** - 前端模板
-   - base.html: 基础页面结构和导航
+   - candidates.html: 候选人列表页面
    - index.html: 任务创建和文件上传页面
-   - reports.html: 分析结果展示页面
-   - report_detail.html: 详细报告查看页面
+   - login.html: 用户登录页面
+   - result.html: 分析结果展示页面
+   - users.html: 用户管理页面
 
 5. **static/** - 静态资源
    - css/: 自定义样式文件
-   - js/: 自定义JavaScript文件
    - uploads/: 上传文件存储目录
 
-6. **tests/** - 测试文件
+6. **rules/** - 规则文件目录
+   - 存储系统使用的评分和分析规则
+
+7. **logs/** - 日志目录
+   - 应用运行时产生的日志文件
+
+8. **config/** - 配置目录
+   - 环境变量和系统配置文件
+
+9. **src/tests/** - 测试文件
+   - README.md: 测试框架说明文档
+   - __init__.py: 测试包初始化文件
    - conftest.py: pytest配置和fixtures
    - test_app.py: Flask应用功能测试
    - test_database.py: 数据库操作测试
    - test_dify_client.py: Dify客户端测试
-
-7. **utils/** - 工具函数
-   - file_handler.py: 文件处理和格式转换工具
 
 ## 使用流程
 
@@ -341,7 +363,18 @@ python app.py
 
 ## 注意事项
 
-### 环境配置注意事项
+### 项目目录说明
+
+### 核心目录结构
+- **src/**: 主源代码目录
+- **static/**: 静态资源文件（CSS、JavaScript等）
+- **templates/**: HTML模板文件
+- **logs/**: 系统日志目录，包含：
+  - `app.log`: 应用主日志文件，记录系统运行状态、错误和警告
+  - `api_request_debug_*.json`: Dify API请求调试日志文件
+- **uploads/**: 临时上传文件目录
+
+## 环境配置注意事项
 
 1. **依赖安装**
    - 确保系统已安装MySQL数据库服务
@@ -367,7 +400,7 @@ python app.py
 
 3. **错误处理**
    - 如遇分析失败，可在报告页面查看错误信息
-   - 检查日志文件(`logs/app.log`)定位问题
+   - 检查项目根目录下的日志文件(`logs/app.log`)定位问题
    - 部分错误支持重新分析功能
 
 4. **数据安全**
