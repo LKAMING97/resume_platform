@@ -60,56 +60,35 @@ if [ ! -f "requirements.txt" ]; then
 
 # Web框架
 Flask==3.0.0
-
-# 数据库连接
-PyMySQL==1.1.0
-
-# 网络请求
-requests==2.31.0
-
-# 文档处理
-python-docx==0.8.11
-
-# 文档转换
-pypandoc==1.11
-
-# 用户认证
-Flask-Login==0.6.3
-
-# 密码哈希
-passlib==1.7.4
-
-# 环境变量管理
-python-dotenv==1.0.0
-
-# 安全加密
-cryptography==41.0.5
-
-# 文档处理
-python-docx==0.8.11
-PyPDF2==3.0.1
-
-# 文档转换 (替代pandoc命令行)
-pypandoc==1.11
-
-# 可能需要的其他依赖
 Werkzeug==3.0.1
 Jinja2==3.1.2
 MarkupSafe==2.1.3
 itsdangerous==2.1.2
 click==8.1.7
 
-# 文件处理
+# 数据库连接
+PyMySQL==1.1.0
+
+# 网络请求
+requests==2.32.3
+
+# 文档处理
+python-docx==1.1.0
+
+# 用于Markdown解析的依赖
+markdown==3.4.1
+beautifulsoup4==4.12.2
+
+# 用户认证与安全
+Flask-Login==0.6.3
+passlib==1.7.4
+cryptography==41.0.5
+
+# 环境变量管理
+python-dotenv==1.0.0
+
+# 文件处理与进度显示
 tqdm==4.66.1
-
-# 测试框架
-pytest==7.4.3
-pytest-flask==1.3.0
-pytest-cov==4.1.0
-
-# 用于测试的模拟数据
-python-magic==0.4.27
-requests-mock==1.11.0
 EOF
     echo -e "${GREEN}✓ requirements.txt已创建${NC}"
 fi

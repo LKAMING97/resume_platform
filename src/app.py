@@ -21,6 +21,7 @@ from dify_client import DifyClient
 from database import Database
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from passlib.hash import pbkdf2_sha256
+from functools import wraps
 # 导入python-docx库用于docx文件生成
 from docx import Document
 from docx.shared import Inches, Pt
@@ -231,16 +232,49 @@ class User(UserMixin):
     @property
     def is_admin(self):
         return self.role == 'admin'
+    
+    @property
+    def is_hr_manager(self):
+        return self.role == '人力主管'
+    
+    @property
+    def is_manager(self):
+        return self.role == 'manager'
+    
+    def has_permission(self, required_role):
+        """检查用户是否有指定角色的权限
+        
+        Args:
+            required_role: 所需角色，可以是单个角色字符串、角色列表或角色元组
+        
+        Returns:
+            bool: 如果用户有指定角色权限则返回True
+        """
+        # 支持列表或元组类型的多个角色
+        if isinstance(required_role, (list, tuple)):
+            # 处理角色名称映射
+            role_mapping = {
+                'hr': 'hr_manager'
+            }
+            # 检查是否具有列表中任一角色权限
+            return any(getattr(self, f'is_{role_mapping.get(role, role)}') for role in required_role)
+        else:
+            # 处理单个角色名称映射
+            role_name = role_mapping.get(required_role, required_role) if isinstance(required_role, str) else required_role
+            # 检查是否具有单个角色权限
+            return getattr(self, f'is_{role_name}')
 
-# 用户加载回调函数
+# 用户加载回调函数 - 修改为每次从数据库重新加载，确保权限实时生效
 @login_manager.user_loader
 def load_user(user_id):
     try:
         with db.get_conn() as conn:
             with conn.cursor() as cursor:
+                # 每次请求都从数据库重新查询用户信息，确保权限变更实时生效
                 cursor.execute('SELECT * FROM users WHERE id = %s', (user_id,))
                 user_data = cursor.fetchone()
                 if user_data:
+                    # 创建新的User对象，确保获取最新的权限信息
                     return User(user_data)
         return None
     except Exception as e:
@@ -271,7 +305,7 @@ try:
                     username VARCHAR(50) UNIQUE NOT NULL,
                     password_hash VARCHAR(255) NOT NULL,
                     name VARCHAR(100) NOT NULL,
-                    role VARCHAR(20) NOT NULL DEFAULT 'user',
+                    role VARCHAR(20) NOT NULL DEFAULT '人力主管',
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
@@ -280,15 +314,41 @@ try:
             cursor.execute('SELECT * FROM users WHERE username = %s', ('admin',))
             admin = cursor.fetchone()
             if not admin:
-                # 创建默认管理员用户，使用明文密码（用于调试）
+                # 创建默认管理员用户，使用哈希密码
                 default_admin_password = os.getenv('DEFAULT_ADMIN_PASSWORD', 'Admin123')
+                hashed_password = pbkdf2_sha256.hash(default_admin_password)
                 cursor.execute(
                     'INSERT INTO users (username, password_hash, name, role) VALUES (%s, %s, %s, %s)',
-                    ('admin', default_admin_password, '系统管理员', 'admin')
+                    ('admin', hashed_password, '系统管理员', 'admin')
                 )
                 logger.info(f"✅ 默认管理员账号创建成功: admin/{default_admin_password}")
 except Exception as e:
     logger.error(f"❌ 数据库初始化失败: {e}")
+
+# 权限检查装饰器
+def role_required(*required_roles):
+    """检查用户是否具有指定角色权限的装饰器
+    
+    Args:
+        *required_roles: 所需角色，可以是多个角色参数
+    
+    Returns:
+        装饰器函数
+    """
+    def decorator(f):
+        @wraps(f)
+        def decorated_function(*args, **kwargs):
+            if not current_user.is_authenticated:
+                return redirect(url_for('login'))
+            
+            # 使用User类的has_permission方法检查权限
+            # 如果传入多个角色，用户只需要有其中一个角色即可
+            if not current_user.has_permission(required_roles):
+                flash('您没有权限访问此页面', 'danger')
+                return redirect(url_for('index'))
+            return f(*args, **kwargs)
+        return decorated_function
+    return decorator
 
 # 登录路由
 @app.route('/login', methods=['GET', 'POST'])
@@ -308,8 +368,8 @@ def login():
                     cursor.execute('SELECT * FROM users WHERE username = %s', (username,))
                     user_data = cursor.fetchone()
                     
-            # 使用明文密码比较（用于调试）
-            if user_data and password == user_data['password_hash']:
+            # 使用passlib验证密码哈希
+            if user_data and pbkdf2_sha256.verify(password, user_data['password_hash']):
                 # 密码验证成功，创建用户对象并登录
                 user = User(user_data)
                 login_user(user)
@@ -333,14 +393,60 @@ def logout():
     logger.info(f"✅ 用户 {username} 登出成功")
     return redirect(url_for('login'))
 
+# 修改密码API
+@app.route('/api/change_password', methods=['POST'])
+@login_required
+def change_password():
+    """修改密码API"""
+    try:
+        # 获取请求数据
+        data = request.get_json()
+        current_password = data.get('current_password')
+        new_password = data.get('new_password')
+        
+        # 验证参数
+        if not current_password or not new_password:
+            return jsonify({'success': False, 'error': '请填写所有必要的密码字段'}), 400
+        
+        # 验证新密码格式
+        if len(new_password) < 8 or not re.search(r'[a-zA-Z]', new_password) or not re.search(r'[0-9]', new_password):
+            return jsonify({'success': False, 'error': '密码至少8位，必须包含字母和数字'}), 400
+        
+        # 验证当前密码是否正确
+        if not pbkdf2_sha256.verify(current_password, current_user.password_hash):
+            return jsonify({'success': False, 'error': '当前密码错误'}), 401
+        
+        # 生成新密码哈希
+        new_password_hash = pbkdf2_sha256.hash(new_password)
+        
+        # 更新密码
+        conn = get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE users SET password_hash = %s WHERE id = %s",
+                    (new_password_hash, current_user.id)
+                )
+                conn.commit()
+            
+            # 记录日志
+            logger.info(f"✅ 用户 {current_user.username} 密码修改成功")
+            return jsonify({'success': True, 'message': '密码修改成功'})
+        except Exception as e:
+            conn.rollback()
+            logger.error(f"❌ 更新用户 {current_user.username} 密码时发生错误: {e}")
+            return jsonify({'success': False, 'error': '密码更新失败，请稍后重试'}), 500
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.error(f"❌ 处理密码修改请求时发生错误: {e}")
+        return jsonify({'success': False, 'error': '服务器内部错误，请稍后重试'}), 500
+
 # 用户管理页面（仅管理员可访问）
 @app.route('/users')
-@login_required
+@role_required('admin')
 def users_page():
-    """用户管理页面"""
-    if not hasattr(current_user, 'role') or current_user.role != 'admin':
-        flash('您没有权限访问该页面', 'danger')
-        return redirect(url_for('index'))
+    """用户管理页面，仅管理员可访问"""
     
     try:
         # 获取所有用户，使用正确的数据库连接方式
@@ -356,11 +462,9 @@ def users_page():
 
 # 获取所有用户API（仅管理员可访问）
 @app.route('/api/users', methods=['GET'])
-@login_required
+@role_required('admin')
 def api_get_users():
-    """获取所有用户信息"""
-    if not hasattr(current_user, 'role') or current_user.role != 'admin':
-        return jsonify({'error': '权限不足'}), 403
+    """获取所有用户信息，仅管理员可访问"""
     
     try:
         with db.get_conn() as conn:
@@ -380,18 +484,16 @@ def api_get_users():
 
 # 创建用户API（仅管理员可访问）
 @app.route('/api/users', methods=['POST'])
-@login_required
+@role_required('admin')
 def api_create_user():
-    """创建新用户"""
-    if not hasattr(current_user, 'role') or current_user.role != 'admin':
-        return jsonify({'error': '权限不足'}), 403
+    """创建新用户，仅管理员可访问"""
     
     try:
         data = request.get_json()
         username = data.get('username')
         password = data.get('password')
         name = data.get('name')
-        role = data.get('role', 'user')
+        role = data.get('role', 'hr')
         
         # 验证必填字段
         if not all([username, password, name]):
@@ -422,11 +524,9 @@ def api_create_user():
 
 # 更新用户API（仅管理员可访问）
 @app.route('/api/users/<int:user_id>', methods=['PUT'])
-@login_required
+@role_required('admin')
 def api_update_user(user_id):
-    """更新用户信息"""
-    if not hasattr(current_user, 'role') or current_user.role != 'admin':
-        return jsonify({'error': '权限不足'}), 403
+    """更新用户信息，仅管理员可访问"""
     
     try:
         data = request.get_json()
@@ -473,11 +573,9 @@ def api_update_user(user_id):
 
 # 删除用户API（仅管理员可访问）
 @app.route('/api/users/<int:user_id>', methods=['DELETE'])
-@login_required
+@role_required('admin')
 def api_delete_user(user_id):
-    """删除用户"""
-    if not hasattr(current_user, 'role') or current_user.role != 'admin':
-        return jsonify({'error': '权限不足'}), 403
+    """删除用户，仅管理员可访问"""
     
     try:
         # 不允许删除自己
@@ -512,8 +610,9 @@ def allowed_file(filename):
     return '.' in filename and os.path.splitext(filename)[1].lower() in allowed_extensions
 
 @app.route('/api/create_task', methods=['POST'])
+@role_required('admin', '人力主管')
 def create_task():
-    """创建分析任务"""
+    """创建分析任务 - 仅限管理员和HR访问"""
     try:
         logger.info("📋 收到任务创建请求")
         
@@ -746,36 +845,37 @@ def get_task_status(task_id):
     })
 
 @app.route('/candidates')
-@login_required
+@role_required('admin', '人力主管', 'manager')
 def candidates_page():
-    """候选人列表页面"""
+    """候选人列表页面 - 仅限管理员、HR和业务主管访问"""
     # 获取查询参数
     position = request.args.get('position', '')
     screening_result = request.args.get('screening_result', '')
     
-    # 获取候选人数据
-    candidates = db.get_all_candidates(position, screening_result)
+    # 获取候选人数据 - 业务主管只能查看分配给他的候选人
+    candidates = db.get_all_candidates(position, screening_result, current_user) if current_user.role == 'manager' else db.get_all_candidates(position, screening_result)
     
     return render_template('candidates.html', candidates=candidates, position=position, screening_result=screening_result, current_user=current_user)
 
 @app.route('/candidate-viewer')
-@login_required
+@role_required('admin', '人力主管', 'manager')
 def candidate_viewer_page():
     """
-    候选人在线查看页面
+    候选人在线查看页面 - 仅限管理员、HR和业务主管访问
     在新窗口中打开，用于查看候选人简历和报告
     """
     return render_template('candidate_viewer.html', current_user=current_user)
 
 @app.route('/api/candidates')
+@role_required('admin', '人力主管', 'manager')
 def api_get_candidates():
-    """获取候选人数据的API端点，返回JSON格式"""
+    """获取候选人数据的API端点 - 仅限管理员、HR和业务主管访问"""
     # 获取查询参数
     position = request.args.get('position', '')
     screening_result = request.args.get('screening_result', '')
     
-    # 获取候选人数据
-    candidates = db.get_all_candidates(position, screening_result)
+    # 获取候选人数据 - 业务主管只能查看分配给他的候选人
+    candidates = db.get_all_candidates(position, screening_result, current_user) if current_user.role == 'manager' else db.get_all_candidates(position, screening_result)
     
     # 转换datetime对象为字符串，以便JSON序列化
     for candidate in candidates:
@@ -790,8 +890,14 @@ def api_get_candidates():
     return jsonify(candidates)
 
 @app.route('/api/candidate-report/<int:report_id>')
+@role_required('admin', '人力主管', 'manager')
 def get_candidate_report(report_id):
-    """获取候选人报告"""
+    """获取候选人报告 - 仅限管理员、HR和业务主管访问"""
+    # 业务主管只能查看分配给他的候选人报告
+    if current_user.role == 'manager':
+        report = db.get_candidate_report(report_id)
+        if report and report.get('reviewer_id') != current_user.id:
+            return jsonify({'error': '无权访问此报告'}), 403
     report = db.get_candidate_report(report_id)
     if report:
         return jsonify(report)
@@ -799,8 +905,9 @@ def get_candidate_report(report_id):
         return jsonify({'error': '报告不存在'}), 404
 
 @app.route('/api/candidate-report/<int:report_id>', methods=['DELETE'])
+@role_required('admin', 'hr')
 def delete_candidate_report(report_id):
-    """删除候选人报告"""
+    """删除候选人报告 - 仅限管理员和HR访问"""
     success = db.delete_candidate_report(report_id)
     if success:
         return jsonify({'success': True, 'message': '报告删除成功'})
@@ -1121,12 +1228,14 @@ def view_resume(candidate_id):
         return jsonify({'error': f'加载简历失败: {str(e)}'}), 500
 
 @app.route('/api/update-review/<int:report_id>', methods=['POST'])
-@login_required
+@role_required('admin', 'hr', 'manager')
 def update_review(report_id):
+    """更新候选人评审信息 - 支持HR选择业务主管作为下一位审批人"""
     # 获取当前用户角色
     user = current_user
     is_admin = user.role == 'admin'
-    is_hr = user.role == 'hr'
+    is_hr = user.role == '人力主管'
+    is_manager = user.role == 'manager'
     
     # 获取请求数据
     data = request.json
@@ -1143,22 +1252,44 @@ def update_review(report_id):
                 update_data['hr_review'] = data['hr_review']
             if 'manager_review' in data:
                 update_data['manager_review'] = data['manager_review']
-            if 'hr_comments' in data:
-                update_data['hr_comments'] = data['hr_comments']
-            if 'manager_comments' in data:
-                update_data['manager_comments'] = data['manager_comments']
+            # 处理HR评价字段（支持前端发送的两种格式）
+            if 'hr_comment' in data:
+                update_data['hr_comment'] = data['hr_comment']
+            elif 'hr_comments' in data:
+                update_data['hr_comment'] = data['hr_comments']
+            # 处理上级评价字段（支持前端发送的两种格式）
+            if 'manager_comment' in data:
+                update_data['manager_comment'] = data['manager_comment']
+            elif 'manager_comments' in data:
+                update_data['manager_comment'] = data['manager_comments']
+            if 'reviewer_id' in data:  # 添加审批人ID字段
+                update_data['reviewer_id'] = data['reviewer_id']
         elif is_hr:
-            # HR只能更新HR评审字段
+            # HR只能更新HR评审字段和选择业务主管作为审批人
             if 'hr_review' in data:
                 update_data['hr_review'] = data['hr_review']
-            if 'hr_comments' in data:
-                update_data['hr_comments'] = data['hr_comments']
-        else:
-            # 普通用户（上级）只能更新上级评审字段
+            # 处理HR评价字段（支持前端发送的两种格式）
+            if 'hr_comment' in data:
+                update_data['hr_comment'] = data['hr_comment']
+            elif 'hr_comments' in data:
+                update_data['hr_comment'] = data['hr_comments']
+            if 'reviewer_id' in data:  # HR可以选择业务主管作为审批人
+                update_data['reviewer_id'] = data['reviewer_id']
+        elif is_manager:
+            # 业务主管只能更新自己被分配的候选人的评审字段
+            # 首先检查该候选人是否分配给当前业务主管
+            report = db.get_candidate_report(report_id)
+            if not report or (report.get('reviewer_id') != user.id and not report.get('hr_review')):
+                return jsonify({'success': False, 'message': '无权更新此候选人的评审'}), 403
+            
+            # 业务主管只能更新主管评审字段
             if 'manager_review' in data:
                 update_data['manager_review'] = data['manager_review']
-            if 'manager_comments' in data:
-                update_data['manager_comments'] = data['manager_comments']
+            # 处理上级评价字段（支持前端发送的两种格式）
+            if 'manager_comment' in data:
+                update_data['manager_comment'] = data['manager_comment']
+            elif 'manager_comments' in data:
+                update_data['manager_comment'] = data['manager_comments']
         
         # 调用数据库方法更新评审信息
         success = db.update_candidate_review(report_id, update_data)
@@ -1171,15 +1302,29 @@ def update_review(report_id):
     except Exception as e:
         return jsonify({'success': False, 'message': f'更新失败：{str(e)}'}), 500
 
+@app.route('/api/managers', methods=['GET'])
+@role_required('admin', '人力主管')
+def get_managers():
+    """获取所有业务主管列表 - 供HR选择审批人时使用"""
+    try:
+        # 获取所有角色为manager的用户
+        managers = db.get_users_by_role('manager')
+        return jsonify({
+            'success': True,
+            'managers': managers
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'获取业务主管列表失败：{str(e)}'}), 500
+
 @app.route('/api/candidate-info/<int:candidate_id>', methods=['GET'])
-@login_required
+@role_required('admin', '人力主管', 'manager')
 def get_candidate_info(candidate_id):
-    """获取候选人详细信息，包括用户权限信息"""
+    """获取候选人详细信息，包括用户权限信息 - 仅限管理员、HR和业务主管访问"""
     try:
         # 获取当前用户角色
         user = current_user
         is_admin = user.role == 'admin'
-        is_hr = user.role == 'hr'
+        is_hr = user.role == '人力主管'
         
         # 从数据库获取候选人信息
         candidates = db.get_all_candidates()
@@ -1210,7 +1355,7 @@ def submit_review():
     # 获取当前用户角色
     user = current_user
     is_admin = user.role == 'admin'
-    is_hr = user.role == 'hr'
+    is_hr = user.role == '人力主管'
     
     # 获取请求数据
     data = request.json
@@ -1242,7 +1387,7 @@ def submit_review():
             elif 'manager_comments' in data:
                 update_data['manager_comment'] = data['manager_comments']
         elif is_hr:
-            # HR只能更新HR评审字段
+            # HR只能更新HR评审字段和选择业务主管作为审批人
             if data.get('hr_review'):
                 update_data['hr_review'] = data['hr_review']
             # 处理HR评价字段（支持前端发送的两种格式）
@@ -1250,6 +1395,9 @@ def submit_review():
                 update_data['hr_comment'] = data['hr_comment']
             elif 'hr_comments' in data:
                 update_data['hr_comment'] = data['hr_comments']
+            # 添加业务主管选择功能
+            if 'reviewer_id' in data:
+                update_data['reviewer_id'] = data['reviewer_id']
         else:
             # 普通用户（上级）只能更新上级评审字段
             if data.get('manager_review'):

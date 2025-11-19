@@ -71,7 +71,7 @@
 - **后端**：Flask 3.0 + MySQL/MariaDB + pymysql
 - **前端**：HTML5 + CSS3 + JavaScript + Bootstrap 5
 - **AI服务**：Dify Workflow API
-- **文档处理**：python-docx, PyPDF2, pypandoc
+- **文档处理**：python-docx, markdown, BeautifulSoup
 - **环境管理**：python-dotenv
 
 ## 技术实现详解
@@ -373,15 +373,8 @@ python app.py
     │   └── __init__.py
     ├── routes/         # 路由目录（未来MVC架构）
     │   └── __init__.py
-    ├── services/       # 业务服务目录（未来MVC架构）
-    │   └── __init__.py
-    └── tests/          # 测试文件
-        ├── README.md   # 测试说明文档
-        ├── __init__.py # 测试包初始化
-        ├── conftest.py # 测试配置
-        ├── test_app.py # 应用测试
-        ├── test_database.py # 数据库测试
-        └── test_dify_client.py # Dify客户端测试
+    └── services/       # 业务服务目录（未来MVC架构）
+        └── __init__.py
 ```
 
 ### 模块详细说明
@@ -424,13 +417,8 @@ python app.py
 8. **config/** - 配置目录
    - 环境变量和系统配置文件
 
-9. **src/tests/** - 测试文件
-   - README.md: 测试框架说明文档
-   - __init__.py: 测试包初始化文件
-   - conftest.py: pytest配置和fixtures
-   - test_app.py: Flask应用功能测试
-   - test_database.py: 数据库操作测试
-   - test_dify_client.py: Dify客户端测试
+9. **services/** - 预留的业务逻辑目录
+   - 未来可在此编写复杂业务逻辑
 
 ## 使用流程
 

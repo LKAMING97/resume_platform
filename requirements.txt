@@ -16,18 +16,10 @@ requests==2.32.3
 
 # 文档处理
 python-docx==1.1.0
-PyPDF2==3.0.1
-pytz==2023.3
 
 # 用于Markdown解析的依赖
 markdown==3.4.1
 beautifulsoup4==4.12.2
-
-# 可选依赖，用于pandoc命令行工具的调用
-pyyaml==6.0.1
-
-# 文档转换
-pypandoc==1.11
 
 # 用户认证与安全
 Flask-Login==0.6.3
@@ -39,13 +31,6 @@ python-dotenv==1.0.0
 
 # 文件处理与进度显示
 tqdm==4.66.1
-
-# 测试框架 (开发环境)
-pytest==7.4.3
-pytest-flask==1.3.0
-pytest-cov==4.1.0
-python-magic==0.4.27
-requests-mock==1.11.0
 
 # 注意：系统还需要安装以下命令行工具：
 # - pandoc: 用于文档格式转换

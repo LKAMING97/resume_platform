@@ -264,11 +264,11 @@
                             <td class="text-wrap" style="white-space: normal; word-break: break-all;">{{ candidate.created_at.strftime('%Y-%m-%d %H:%M:%S') if candidate.created_at else '未知时间' }}</td>
                             <td>
                                 <div class="action-buttons" style="display: flex; flex-direction: column; gap: 3px;">
-                                    <button class="btn btn-sm btn-info view-report-btn" data-id="{{ candidate.id }}" data-name="{{ candidate.candidate_name }}" title="在线查看">
+                                    <button class="btn btn-sm btn-info w-100 view-report-btn" data-id="{{ candidate.id }}" data-name="{{ candidate.candidate_name }}" title="在线查看">
                                         <i class="bi bi-eye"></i>
                                     </button>
                                     <div class="dropdown">
-                                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="dropdownMenuButton-{{ candidate.id }}" data-bs-toggle="dropdown" aria-expanded="false">
+                                        <button class="btn btn-sm btn-outline-secondary w-100 dropdown-toggle" type="button" id="dropdownMenuButton-{{ candidate.id }}" data-bs-toggle="dropdown" aria-expanded="false">
                                             <i class="bi bi-three-dots-vertical"></i>
                                         </button>
                                         <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton-{{ candidate.id }}">

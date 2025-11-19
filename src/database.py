@@ -171,6 +171,31 @@ class Database:
                     else:
                         raise
                 
+                # 添加reviewer_id字段（用于关联业务主管）
+                try:
+                    cursor.execute("""
+                        ALTER TABLE reports
+                        ADD COLUMN reviewer_id INT NULL,
+                        ADD FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE SET NULL
+                    """)
+                except Exception as e:
+                    # 如果字段已存在，忽略错误
+                    if 'Duplicate column name' in str(e) or 'Duplicate key name' in str(e):
+                        pass
+                    else:
+                        # 如果外键已存在，尝试只添加字段
+                        try:
+                            cursor.execute("""
+                                ALTER TABLE reports
+                                ADD COLUMN reviewer_id INT NULL
+                            """)
+                        except Exception as e2:
+                            if 'Duplicate column name' in str(e2):
+                                pass
+                            else:
+                                logger.warning(f"添加reviewer_id字段时发生错误: {e2}")
+                        logger.warning(f"添加reviewer_id字段时发生错误（可能已存在）: {e}")
+                
                 # 如果表已存在且是JSON类型，修改为TEXT类型以支持MariaDB 10.1
                 try:
                     # 检查result_json列的类型
@@ -194,20 +219,38 @@ class Database:
                 
                 # 为评审字段创建索引以提高查询效率
                 try:
-                    # 为hr_review创建索引
+                    # 为hr_review创建索引 - 使用兼容语法
                     cursor.execute("""
-                        CREATE INDEX IF NOT EXISTS idx_reports_hr_review 
-                        ON reports(hr_review)
+                        SELECT COUNT(*) as index_exists 
+                        FROM information_schema.statistics 
+                        WHERE table_schema = DATABASE() 
+                        AND table_name = 'reports' 
+                        AND index_name = 'idx_reports_hr_review'
                     """)
+                    result = cursor.fetchone()
+                    if not result or result['index_exists'] == 0:
+                        cursor.execute("""
+                            CREATE INDEX idx_reports_hr_review 
+                            ON reports(hr_review)
+                        """)
                 except Exception as e:
                     logger.warning(f"创建hr_review索引时发生错误: {e}")
                 
                 try:
-                    # 为manager_review创建索引
+                    # 为manager_review创建索引 - 使用兼容语法
                     cursor.execute("""
-                        CREATE INDEX IF NOT EXISTS idx_reports_manager_review 
-                        ON reports(manager_review)
+                        SELECT COUNT(*) as index_exists 
+                        FROM information_schema.statistics 
+                        WHERE table_schema = DATABASE() 
+                        AND table_name = 'reports' 
+                        AND index_name = 'idx_reports_manager_review'
                     """)
+                    result = cursor.fetchone()
+                    if not result or result['index_exists'] == 0:
+                        cursor.execute("""
+                            CREATE INDEX idx_reports_manager_review 
+                            ON reports(manager_review)
+                        """)
                 except Exception as e:
                     logger.warning(f"创建manager_review索引时发生错误: {e}")
     
@@ -320,6 +363,7 @@ class Database:
             row['score'] = float(row.get('score', 0)) if row.get('score') else 0
             row['screening_result'] = row.get('screening_result') or '否'
             row['hard_requirements_check'] = row.get('hard_requirements_check', '')
+            row['reviewer_name'] = row.get('reviewer_name') or None  # 业务主管名称
             # 处理新增的评审字段
             row['hr_review'] = row.get('hr_review') or '待定'
             row['hr_comment'] = row.get('hr_comment') or ''
@@ -328,19 +372,31 @@ class Database:
             row['process_status'] = row.get('process_status') or 'HR筛选'
         return rows
     
-    def get_all_candidates(self, position=None, screening_result=None):
+    def get_all_candidates(self, position=None, screening_result=None, user=None):
         """获取所有候选人报告，支持按目标岗位和初筛结果筛选
         
         Args:
             position: 目标岗位筛选关键词
             screening_result: 初筛结果筛选（'是'或'否'）
+            user: 当前登录用户对象，用于权限控制
             
         Returns:
             按分析时间倒序排序的候选人报告列表
         """
-        # 构建查询SQL
-        query = 'SELECT r.*, t.standard_jd FROM reports r LEFT JOIN tasks t ON r.task_id = t.id WHERE 1=1'
+        # 构建查询SQL，连接users表获取业务主管名称
+        query = '''
+        SELECT r.*, t.standard_jd, u.username as reviewer_name 
+        FROM reports r 
+        LEFT JOIN tasks t ON r.task_id = t.id 
+        LEFT JOIN users u ON r.reviewer_id = u.id 
+        WHERE 1=1
+        '''
         params = []
+        
+        # 如果是业务主管，只显示分配给自己的候选人
+        if user and hasattr(user, 'role') and user.role == 'manager':
+            query += ' AND r.reviewer_id = %s'
+            params.append(user.id)
         
         # 添加筛选条件
         if position:
@@ -449,7 +505,8 @@ class Database:
                             'hr_comment': 'HR评注',
                             'manager_review': '通过/不通过/待定',
                             'manager_comment': '上级评注',
-                            'process_status': 'HR筛选/上级评审/已完成'
+                            'process_status': 'HR筛选/上级评审/已完成',
+                            'reviewer_id': 评审人ID
                         }
         
         Returns:
@@ -488,6 +545,10 @@ class Database:
             if 'process_status' in review_data:
                 update_fields.append('process_status = %s')
                 params.append(review_data['process_status'])
+                
+            if 'reviewer_id' in review_data:
+                update_fields.append('reviewer_id = %s')
+                params.append(review_data['reviewer_id'])
             
             # 如果没有要更新的字段，直接返回True
             if not update_fields:
@@ -525,4 +586,23 @@ class Database:
         except Exception as e:
             logger.error(f"删除候选人报告失败: {e}")
             return False
+            
+    def get_users_by_role(self, role):
+        """根据角色获取用户列表
+        
+        Args:
+            role: 用户角色
+            
+        Returns:
+            符合指定角色的用户列表
+        """
+        try:
+            query = "SELECT id, username, name FROM users WHERE role = %s"
+            with self.get_conn() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(query, (role,))
+                    return cursor.fetchall()
+        except Exception as e:
+            logger.error(f"获取角色为{role}的用户失败: {e}")
+            return []
 
