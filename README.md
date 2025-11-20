@@ -196,11 +196,6 @@ DB_USER=root
 DB_PASSWORD=your_password
 DB_NAME=resume_db
 
-# Dify API配置
-DIFY_BASE_URL=http://192.168.177.44:4900
-DIFY_API_KEY_SCORING=app-KmtRmWSefSi9Oo8RORaQooH7
-DIFY_API_KEY_ANALYSIS=app-1vs3lSDsGmont0Mu6KBn5MWn
-
 # Flask配置
 FLASK_APP=app.py
 FLASK_ENV=development
@@ -209,125 +204,6 @@ SECRET_KEY=your_secret_key_here
 # 文件上传配置
 UPLOAD_FOLDER=static/uploads
 
-## 数据库迁移
-
-系统在版本更新中引入了新的评分规则存储机制，需要进行数据库迁移以创建必要的表结构。
-
-### 迁移步骤
-
-1. **检查数据库结构**
-   ```bash
-   python src/tools/check_db_structure.py
-   ```
-
-2. **执行数据库迁移**
-   ```bash
-   python src/tools/db_migration.py
-   ```
-
-### 迁移工具说明
-
-- **check_db_structure.py**: 检查当前数据库结构，确认是否需要迁移
-- **db_migration.py**: 创建新的规则表结构并迁移现有数据
-- **rule_migrator.py**: 用于将rules目录中的规则文件迁移到数据库
-
-### 新表结构说明
-
-- **rules表**: 存储评分规则基本信息
-  - id: 规则ID
-  - task_id: 关联的任务ID
-  - total_score: 总分
-  - passing_score: 合格线
-  - created_at/updated_at: 时间戳
-
-- **rule_details表**: 存储详细评分维度
-  - id: 详情ID
-  - rule_id: 关联的规则ID
-  - dimension: 评分维度名称
-  - weight: 权重分值
-  - description: 维度描述
-  - evaluation_criteria: 评估标准
-
-> **注意**: 迁移过程保持向后兼容性，原有功能不受影响
-
-## 规则文件导入功能
-
-系统提供了专门的脚本用于将`rules`目录下的评分规则文件导入到数据库中，支持批量导入和单文件导入两种模式。导入的规则会自动关联到对应的任务记录。
-
-### 使用方法
-
-#### 批量导入（默认）
-
-将`rules`目录下所有规则文件导入到数据库：
-
-```bash
-cd src/tools
-python import_rules.py --user root --password Admin123 --database resume_db
-```
-
-#### 单文件导入
-
-指定单个规则文件进行导入：
-
-```bash
-cd src/tools
-python import_rules.py --file /path/to/rule_file.txt --user root --password Admin123 --database resume_db
-```
-
-#### 覆盖模式
-
-使用`--overwrite`参数可以覆盖已存在的规则：
-
-```bash
-cd src/tools
-python import_rules.py --overwrite --user root --password Admin123 --database resume_db
-```
-
-### 参数说明
-
-- `--host`: 数据库主机地址（默认：localhost）
-- `--user`: 数据库用户名（默认：root）
-- `--password`: 数据库密码（默认：Admin123）
-- `--database`: 数据库名称（默认：resume_db）
-- `--file`: 单个规则文件路径（可选，不指定则批量导入）
-- `--overwrite`: 是否覆盖已存在的规则（可选）
-
-### 规则文件格式
-
-规则文件为TXT格式，包含以下结构：
-
-1. 标题行（通常为岗位名称）
-2. 生成时间信息
-3. 岗位JD信息
-4. 评分规则部分，包括：
-   - 标准概述（总分、合格线等）
-   - 评分维度与权重分配
-   - 详细评分细则（硬性条件和软性评分维度）
-
-### 导入流程
-
-1. 脚本自动解析规则文件，提取关键信息
-2. **自动处理任务关联**：
-   - 从tasks表查询与规则匹配的任务
-   - 如果不存在匹配任务，则创建新任务记录
-   - 确保rules表的task_id正确关联tasks表的id
-3. 将规则导入到数据库中
-4. 记录详细日志，支持错误跟踪
-
-### 数据库关联说明
-
-rules表与tasks表通过外键关系进行关联：
-- rules.task_id 关联到 tasks.id
-- 支持级联删除，当任务被删除时，相关规则也会被自动删除
-- 优化查询性能，建立了索引支持快速查找
-
-### 注意事项
-
-- 确保数据库连接信息正确
-- 规则文件需要符合预期格式
-- 导入前建议备份数据库
-- 详细导入日志会保存在当前目录
-- 系统会自动处理任务关联，无需手动指定task_id
 MAX_CONTENT_LENGTH=16777216  # 16MB
 ```
 
