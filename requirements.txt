@@ -1,8 +1,8 @@
 # 简历智能分析平台 - 生产环境依赖文件
 
 # Web框架
-Flask==3.0.0
-Werkzeug==3.0.1
+Flask==2.3.3
+Werkzeug==2.3.7
 Jinja2==3.1.2
 MarkupSafe==2.1.3
 itsdangerous==2.1.2

@@ -142,8 +142,8 @@ class DifyClient:
                 # 根据Dify API文档，文件变量需要使用InputFileObjectWorkflow格式
                 workflow_url = f"{self.base_url}/v1/workflows/run"
                 
-                # 确定文件类型（PDF/DOC/DOCX都是document类型）
-                file_type = "document"  # PDF/DOC/DOCX都是document类型
+                # 确定文件类型（PDF文件上传至Dify使用document类型）
+                file_type = "document"
                 
                 # 构建文件对象（根据Dify API文档格式）
                 file_object = {

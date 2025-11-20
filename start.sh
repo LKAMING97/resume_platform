@@ -17,6 +17,17 @@ echo -e "${BLUE}==========================================${NC}"
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
+# 激活虚拟环境
+VENV_PATH="$SCRIPT_DIR/venv"
+if [ -f "$VENV_PATH/bin/activate" ]; then
+    echo -e "${BLUE}激活虚拟环境: $VENV_PATH${NC}"
+    # shellcheck disable=SC1090
+    source "$VENV_PATH/bin/activate"
+else
+    echo -e "${RED}错误: 未找到虚拟环境($VENV_PATH)，请先创建并安装依赖${NC}"
+    exit 1
+fi
+
 # 检查Python
 if ! command -v python3 &> /dev/null; then
     echo -e "${RED}错误: 未找到Python3，请先安装Python${NC}"
@@ -59,8 +70,8 @@ if [ ! -f "requirements.txt" ]; then
 # 简历智能分析平台 - 生产环境依赖文件
 
 # Web框架
-Flask==3.0.0
-Werkzeug==3.0.1
+Flask==2.3.3
+Werkzeug==2.3.7
 Jinja2==3.1.2
 MarkupSafe==2.1.3
 itsdangerous==2.1.2

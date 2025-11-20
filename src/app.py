@@ -606,7 +606,7 @@ def index():
 
 def allowed_file(filename):
     """检查文件是否为允许的类型"""
-    allowed_extensions = {'.pdf', '.doc', '.docx'}
+    allowed_extensions = {'.pdf'}
     return '.' in filename and os.path.splitext(filename)[1].lower() in allowed_extensions
 
 @app.route('/api/create_task', methods=['POST'])
@@ -648,7 +648,7 @@ def create_task():
         for file in valid_files:
             if not allowed_file(file.filename):
                 logger.warning(f"⚠️  创建任务失败: 文件 {file.filename} 格式不支持")
-                return jsonify({'error': f'文件 {file.filename} 格式不支持，仅支持PDF/DOC/DOCX'}), 400
+                return jsonify({'error': f'文件 {file.filename} 格式不支持，仅支持PDF'}), 400
         
         logger.info(f"📊 任务参数: JD长度={len(standard_jd)}, 特殊要求长度={len(special_requirements)}, 有效文件数量={len(valid_files)}, 有补充信息的文件数量={len(file_supplementary_info_map)}")
     
@@ -936,22 +936,6 @@ def get_resume_filename(candidate_id):
         has_permission = True
         app.logger.info(f"临时跳过权限检查，允许访问")
         
-        # 以下是原权限检查逻辑，暂时注释
-        """
-        # 检查权限 - 管理员、HR或负责人都可以查看
-        has_permission = False
-        if current_user.is_authenticated:
-            if current_user.role in ['admin', 'hr']:
-                has_permission = True
-            elif hasattr(candidate, 'responsible_person') and candidate.responsible_person == current_user.username:
-                has_permission = True
-            elif hasattr(candidate, 'added_by') and candidate.added_by == current_user.id:
-                has_permission = True
-        
-        if not has_permission:
-            return jsonify({'error': '权限不足'}), 403
-        """
-        
         # 获取简历文件路径 - 支持多种可能的字段名
         resume_filename = None
         # 检查所有可能的文件名字段
@@ -1022,26 +1006,6 @@ def view_resume(candidate_id):
         # 临时禁用权限检查，只在开发测试阶段
         has_permission = True
         app.logger.info(f"临时跳过权限检查，允许访问")
-        
-        # 以下是原权限检查逻辑，暂时注释
-        """
-        # 检查权限 - 管理员、HR或负责人都可以查看
-        has_permission = False
-        if current_user.is_authenticated:
-            if current_user.role in ['admin', 'hr']:
-                has_permission = True
-                app.logger.info(f"管理员/HR权限验证通过")
-            elif hasattr(candidate, 'responsible_person') and candidate.responsible_person == current_user.username:
-                has_permission = True
-                app.logger.info(f"负责人权限验证通过")
-            elif hasattr(candidate, 'added_by') and candidate.added_by == current_user.id:
-                has_permission = True
-                app.logger.info(f"添加人权限验证通过")
-        
-        if not has_permission:
-            app.logger.warning(f"权限不足，用户尝试查看候选人简历 ID: {candidate_id}")
-            return jsonify({'error': '权限不足'}), 403
-        """
         
         # 获取简历文件路径 - 支持多种可能的字段名
         resume_filename = None

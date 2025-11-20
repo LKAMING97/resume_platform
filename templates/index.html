@@ -108,13 +108,13 @@
                             上传简历文件 <span class="text-danger">*</span>
                         </label>
                         <!-- 隐藏的文件输入框，用于累积上传 -->
-                        <input type="file" id="files" name="files" class="form-control" multiple accept=".pdf,.docx,.doc" required style="display: none;">
+                        <input type="file" id="files" name="files" class="form-control" multiple accept=".pdf" required style="display: none;">
                         
                         <!-- 自定义上传按钮，用于触发文件选择 -->
                         <button type="button" id="upload-btn" class="btn btn-outline-primary w-100 mb-3">
                             <i class="bi bi-cloud-upload me-2"></i>选择文件上传
                         </button>
-                        <div class="form-text">支持PDF和DOCX格式，可以多次选择文件累积上传</div>
+                        <div class="form-text text-muted">目前仅支持PDF格式，可多次选择文件累积上传</div>
                         <div id="file-error" class="text-danger mt-1" style="display: none;">
                             <i class="bi bi-exclamation-circle"></i> 请至少上传一个简历文件
                         </div>
@@ -290,7 +290,7 @@
             fileInput.addEventListener('change', function() {
                 if (this.files.length > 0) {
                     let newFilesAdded = false;
-                    const validExtensions = ['pdf', 'docx', 'doc'];
+                    const validExtensions = ['pdf'];
                     
                     // 遍历新选择的文件
                     Array.from(this.files).forEach((file) => {
@@ -312,7 +312,7 @@
                                 fileItem.setAttribute('data-filename', file.name);
                                 fileItem.innerHTML = `
                                     <div class="d-flex align-items-center flex-grow-1">
-                                        <i class="bi bi-file-earmark-${fileExtension === 'pdf' ? 'pdf' : 'word'} me-2 text-primary"></i>
+                                        <i class="bi bi-file-earmark-pdf me-2 text-primary"></i>
                                         <span class="ms-2" style="word-break: break-all;">${file.name}</span>
                                     </div>
                                     <div class="d-flex align-items-center ml-3">
@@ -328,7 +328,7 @@
                                 fileList.appendChild(fileItem);
                             } else {
                                 // 显示不支持的文件类型提示
-                                alert(`文件 "${file.name}" 格式不支持，请上传PDF或DOCX格式文件。`);
+                                alert(`文件 "${file.name}" 格式不支持，请上传PDF格式文件。`);
                             }
                         }
                     });
